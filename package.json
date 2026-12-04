@@ -1,0 +1,20 @@
+{
+  "name": "bodegas-pro",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Punto de venta para bodegas peruanas",
+  "scripts": {
+    "postinstall": "node scripts/crear-env.js && npm install --prefix apps/api && npm install --prefix apps/web",
+    "preparar": "npm run db:preparar --prefix apps/api",
+    "compilar": "npm run build --prefix apps/web && npm run build --prefix apps/api",
+    "iniciar": "npm start --prefix apps/api",
+    "dev": "concurrently -n api,web -c green,magenta \"npm run start:dev --prefix apps/api\" \"npm run dev --prefix apps/web\"",
+    "test": "npm test --prefix apps/api"
+  },
+  "devDependencies": {
+    "concurrently": "9.1.0"
+  },
+  "engines": {
+    "node": "^20.19 || ^22.12 || >=24"
+  }
+}

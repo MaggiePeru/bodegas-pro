@@ -1,0 +1,156 @@
+# Arquitectura de Bodegas Pro
+
+Documento técnico para quien quiera entender o modificar el código. Para instalar y usar el sistema, ve al
+[README](../README.md).
+
+## Visión general
+
+```
+Navegador (PC, tablet, celular)                Computadora del mostrador
+┌──────────────────────────┐   HTTP / JSON    ┌───────────────────────────────┐     ┌──────────────┐
+│ React + Tailwind         │ ───────────────▶ │ NestJS  (puerto 3000)         │ ──▶ │ PostgreSQL   │
+│ (compilado en web/dist)  │ ◀─────────────── │  /api/*   → controladores     │     │ (Docker,     │
+└──────────────────────────┘                  │  /*       → sirve la interfaz │     │  puerto 55432)│
+                                              └───────────────────────────────┘     └──────────────┘
+```
+
+En producción **un solo proceso** sirve la API bajo `/api` y la interfaz compilada en el resto de rutas, así que
+todo funciona en `http://localhost:3000` sin internet. En desarrollo, Vite (`:5173`) reenvía `/api` al servidor.
+
+## Roles
+
+| Rol | Puede |
+|---|---|
+| `ADMIN` | Todo: productos y precios, compras, bajas, anular ventas, reportes, auditoría, usuarios, cerrar cualquier caja |
+| `VENDEDOR` | Vender, abrir y cerrar **su** caja, clientes y fiado (sin fijar límites de crédito), consultar productos y alertas |
+
+El vendedor **no recibe** costos ni ganancias: el servidor los quita de las respuestas, no solo la interfaz.
+Si un administrador desactiva a un usuario, este pierde el acceso en su siguiente pedido, sin esperar a que venza su sesión.
+
+## API
+
+Todas las rutas empiezan con `/api` y necesitan `Authorization: Bearer <accessToken>`, salvo las marcadas como públicas.
+
+| Área | Ruta | Rol |
+|---|---|---|
+| Sesión | `POST /auth/login`, `POST /auth/refresh` | Pública |
+| | `POST /auth/logout`, `GET /auth/yo` | Todos |
+| Configuración | `GET /configuracion/publica` (nombre de la bodega para el ingreso) | Pública |
+| | `GET /configuracion` · `PATCH /configuracion` | Todos · Admin |
+| Usuarios | `GET /usuarios`, `POST /usuarios`, `PATCH /usuarios/:id` | Admin |
+| Productos | `GET /productos?q=&categoriaId=&pagina=&limite=&soloStockBajo=` | Todos |
+| | `GET /productos/por-codigo/:codigo`, `GET /productos/:id` | Todos |
+| | `POST /productos`, `PATCH /productos/:id` (incluye cambiar el código de barras), `DELETE /productos/:id` (desactiva), `POST /productos/:id/reactivar`, `GET /productos/:id/historial-precios`, `GET /productos/:id/lotes` | Admin |
+| Catálogo | `GET /categorias` · `POST /categorias`, `GET/POST /proveedores` | Todos · Admin |
+| Inventario | `POST/GET /compras`, `GET /kardex?productoId=`, `POST/GET /mermas` | Admin |
+| Caja | `POST /caja/abrir`, `GET /caja/actual`, `POST /caja/cerrar`, `GET /caja/historial`, `GET /caja/:id` | Todos (la propia) |
+| | `POST /caja/:id/cerrar` (cerrar la de otro) | Admin |
+| Ventas | `POST /ventas`, `GET /ventas`, `GET /ventas/:id`, `GET /ventas/:id/comprobante` (PDF 80 mm) | Todos (las propias) |
+| | `POST /ventas/:id/anular` (motivo obligatorio) | Admin |
+| Clientes | `GET/POST /clientes`, `PATCH /clientes/:id`, `GET /clientes/:id/estado-cuenta`, `POST /clientes/:id/abonos` | Todos |
+| Alertas | `GET /alertas?dias=7\|15\|30`, `GET /alertas/stock-bajo`, `GET /alertas/por-vencer`, `GET /resumen-dia` | Todos |
+| Reportes | `GET /reportes/{top-productos,abc,ventas-por-hora,utilidad,mermas,deudas}?desde=&hasta=&formato=json\|xlsx\|pdf` | Admin |
+| Auditoría | `GET /auditoria?accion=&usuarioId=&desde=&hasta=` | Admin |
+
+### Ejemplo: `POST /ventas`
+
+```json
+{
+  "items":  [{ "productoId": "…", "cantidad": 0.35 }],
+  "pagos":  [{ "metodo": "YAPE", "monto": 5 }, { "metodo": "EFECTIVO", "monto": 5.97 }],
+  "efectivoRecibido": 10,
+  "esFiado": false,
+  "clienteId": "…",
+  "tipoComprobante": "TICKET",
+  "clienteTipoDoc": "DNI", "clienteNumeroDoc": "45678912", "clienteNombre": "Juan"
+}
+```
+
+El **precio lo pone siempre el servidor**; nunca se confía en el que envía la pantalla.
+Los montos y cantidades viajan como **texto** (`"12.9"`) para no perder precisión.
+
+### Errores
+
+Siempre con la misma forma y en español claro:
+
+```json
+{ "statusCode": 409, "error": "Conflicto", "mensaje": "Stock insuficiente de \"Inca Kola 1.5L\": solo quedan 2 unidades para vender.", "ruta": "/api/ventas", "fecha": "…" }
+```
+
+Códigos usados: `400` datos inválidos, `401` sin sesión, `403` sin permiso, `404` no existe, `409` conflicto de negocio.
+
+## Modelo de datos
+
+23 tablas en [`apps/api/prisma/schema.prisma`](../apps/api/prisma/schema.prisma). Las más importantes:
+
+| Tabla | Qué guarda |
+|---|---|
+| `productos` | Catálogo. `stockActual` es la suma de sus lotes. Nunca se borra: se desactiva. |
+| `lotes` | Cada ingreso de mercadería con su **costo real** y **fecha de vencimiento**. |
+| `ventas`, `venta_detalles` | La venta y sus líneas, con copia del nombre y precio del momento. |
+| `venta_detalle_lotes` | **De qué lote salió cada unidad y a qué costo.** Da la ganancia exacta y permite devolver el stock a los mismos lotes al anular. |
+| `pagos_venta` | Pagos mixtos: varias filas por venta (Efectivo, Yape, Plin, Tarjeta). |
+| `cajas`, `movimientos_caja` | Apertura, cierre con cuadre y cada entrada o salida de dinero. |
+| `clientes`, `movimientos_credito`, `abonos_fiado`, `abono_aplicaciones` | Fiado: deuda, cargos, abonos y a qué venta se aplicó cada abono. |
+| `kardex` | Cada movimiento de inventario con el stock resultante. |
+| `auditoria` | Quién hizo qué y cuándo: precios, anulaciones, bajas, cajas, abonos, compras, usuarios. |
+
+## Cómo se evita vender lo que no hay
+
+1. **Una transacción por venta** (`PrismaService.tx`): si falla cualquier paso, se deshace todo. Si PostgreSQL aborta
+   por un bloqueo cruzado, se reintenta sola hasta 3 veces.
+2. **Bloqueo pesimista** en [`common/bloqueos.ts`](../apps/api/src/common/bloqueos.ts):
+   ```sql
+   SELECT … FROM productos WHERE id IN (…) ORDER BY id FOR UPDATE;
+   SELECT … FROM lotes
+    WHERE "productoId" = $1 AND "cantidadDisponible" > 0
+      AND ("fechaVencimiento" IS NULL OR "fechaVencimiento" >= hoy_en_Lima)   -- lo vencido no se vende
+    ORDER BY "fechaVencimiento" ASC NULLS LAST, "fechaIngreso" ASC              -- primero lo que vence antes
+    FOR UPDATE;
+   ```
+3. **Orden global de bloqueos** para que dos operaciones nunca se esperen mutuamente:
+   caja → cliente → venta → producto → lote → correlativo, y dentro de cada tipo por `id`.
+4. **La caja se bloquea en modo compartido** (`FOR SHARE`) al vender y en modo exclusivo al cerrar: el cierre espera a
+   que terminen las ventas en curso y ninguna venta entra en una caja ya cerrada.
+
+Las pruebas de [`test/concurrencia.e2e-spec.ts`](../apps/api/test/concurrencia.e2e-spec.ts) lo demuestran contra un
+PostgreSQL real: 8 vendedores por la última unidad (solo 1 vende), 40 intentos sobre 10 unidades (exactamente 10),
+compras, ventas y bajas simultáneas sin errores, y cierre de caja con ventas en curso. Si se quita el `FOR UPDATE`,
+la prueba falla.
+
+## Reglas en la propia base de datos
+
+[`apps/api/prisma/reglas_extra.sql`](../apps/api/prisma/reglas_extra.sql) se aplica en cada `npm run preparar`
+y es la última barrera aunque el código tuviera un error:
+
+- `CHECK`: stock y cantidades nunca negativos, mermas con motivo escrito, ventas anuladas con motivo, quién y cuándo,
+  redondeo de efectivo entre −0.09 y +0.05, coherencia entre estado de caja y su marca de "abierta".
+- **Una sola caja abierta por usuario**, garantizado con un índice único.
+- **Historial inmutable:** disparadores que impiden `UPDATE` y `DELETE` en `kardex`, `auditoria`, `historial_precios`,
+  `movimientos_caja` y `movimientos_credito`.
+- Búsqueda por nombre sin importar tildes (`unaccent`) y con índice trigram.
+
+## Interfaz
+
+- **Centro de teclado** ([`web/src/lib/teclado.ts`](../apps/web/src/lib/teclado.ts)): distingue a una persona de un
+  lector de códigos, porque el lector escribe todo en milisegundos y termina con Enter. Así el lector funciona en
+  cualquier momento, sin tener que hacer clic en un buscador, y los teclados en pantalla aceptan el teclado físico.
+- **Cámara** con zxing, cargada solo cuando se usa para no hacer más pesada la aplicación.
+- Pensada para **pantallas táctiles**: botones de al menos 60 px y, en pantallas bajas (laptops de 768 px), versiones
+  compactas para que el botón de confirmar siempre se vea sin desplazarse.
+
+## Catálogo inicial
+
+[`apps/api/prisma/catalogo-peru.json`](../apps/api/prisma/catalogo-peru.json) se importa **una sola vez por versión**
+(`CATALOGO_VERSION` en `src/seed/seed.ts`, anotada en la tabla `configuracion`). Nunca duplica: salta los productos
+cuyo código o nombre ya existe, y respeta los códigos que el dueño haya cambiado. Con `STOCK_DE_EJEMPLO=false` en
+`.env` se carga sin stock.
+
+## Pruebas
+
+```
+npm run test:preparar-bd --prefix apps/api   # una vez: crea las tablas en la base de pruebas
+npm test                                     # 56 pruebas
+```
+
+Las pruebas **vacían** la base que usan, por eso se niegan a correr si el nombre de `TEST_DATABASE_URL` no contiene "test".

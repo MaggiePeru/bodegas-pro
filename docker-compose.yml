@@ -1,0 +1,17 @@
+# Base de datos local: docker compose up -d
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: bodegas_pro
+    ports:
+      # Puerto 55432 para no chocar con otro PostgreSQL instalado en la computadora
+      - "55432:5432"
+    volumes:
+      - bodegas_pg:/var/lib/postgresql/data
+      - ./docker/crear-bd-test.sql:/docker-entrypoint-initdb.d/crear-bd-test.sql:ro
+volumes:
+  bodegas_pg:

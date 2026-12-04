@@ -1,0 +1,62 @@
+import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
+import { api, sesion, Usuario } from './api';
+
+// ---------------------------------------------------------------- Sesión
+interface Auth { usuario: Usuario | null; esAdmin: boolean; entrar: (u: string, p: string) => Promise<void>; salir: () => void }
+const AuthCtx = createContext<Auth>(null as unknown as Auth);
+export const useAuth = () => useContext(AuthCtx);
+
+export function ProveedorAuth({ children }: { children: ReactNode }) {
+  const [usuario, setUsuario] = useState<Usuario | null>(sesion.usuario());
+  useEffect(() => {
+    const fuera = () => setUsuario(null);
+    window.addEventListener('sesion-expirada', fuera);
+    return () => window.removeEventListener('sesion-expirada', fuera);
+  }, []);
+  const entrar = async (username: string, password: string) => {
+    const r = await api<{ accessToken: string; refreshToken: string; usuario: Usuario }>('/auth/login', { method: 'POST', body: { username, password } });
+    sesion.guardar(r.accessToken, r.refreshToken, r.usuario);
+    setUsuario(r.usuario);
+  };
+  const salir = () => {
+    api('/auth/logout', { method: 'POST' }).catch(() => {});
+    sesion.borrar();
+    setUsuario(null);
+  };
+  return <AuthCtx.Provider value={{ usuario, esAdmin: usuario?.rol === 'ADMIN', entrar, salir }}>{children}</AuthCtx.Provider>;
+}
+
+// ---------------------------------------------------------------- Caja del usuario
+export interface ResumenCaja {
+  abierta: boolean;
+  caja?: { id: string; montoInicial: string; fechaApertura: string };
+  totalesPorMetodo?: Record<string, string>;
+  efectivoEsperado?: string;
+  totalRecaudado?: string;
+  cantidadVentas?: number;
+  totalVendido?: string;
+}
+interface CajaCtxT { caja: ResumenCaja | null; recargarCaja: () => Promise<void> }
+const CajaCtx = createContext<CajaCtxT>({ caja: null, recargarCaja: async () => {} });
+export const useCaja = () => useContext(CajaCtx);
+
+export function ProveedorCaja({ children }: { children: ReactNode }) {
+  const [caja, setCaja] = useState<ResumenCaja | null>(null);
+  const recargarCaja = useCallback(async () => {
+    try { setCaja(await api<ResumenCaja>('/caja/actual')); } catch { /* se muestra en pantalla */ }
+  }, []);
+  useEffect(() => { recargarCaja(); }, [recargarCaja]);
+  return <CajaCtx.Provider value={{ caja, recargarCaja }}>{children}</CajaCtx.Provider>;
+}
+
+// ---------------------------------------------------------------- Datos del negocio
+export interface Config { nombreNegocio: string; ruc?: string; direccion?: string; telefono?: string; mensajePieTicket: string; diasAlertaVencimiento: number }
+const ConfigCtx = createContext<{ config: Config | null; recargarConfig: () => void }>({ config: null, recargarConfig: () => {} });
+export const useConfig = () => useContext(ConfigCtx);
+
+export function ProveedorConfig({ children }: { children: ReactNode }) {
+  const [config, setConfig] = useState<Config | null>(null);
+  const recargarConfig = useCallback(() => { api<Config>('/configuracion').then(setConfig).catch(() => {}); }, []);
+  useEffect(() => { recargarConfig(); }, [recargarConfig]);
+  return <ConfigCtx.Provider value={{ config, recargarConfig }}>{children}</ConfigCtx.Provider>;
+}

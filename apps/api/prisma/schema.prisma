@@ -1,0 +1,694 @@
+// ============================================================================
+//  BODEGAS PRO - schema.prisma  (PostgreSQL + Prisma)
+//  Moneda: Soles (S/). Zona horaria de negocio: America/Lima (guardar en UTC).
+//
+//  CONVENCIONES DE PRECISION
+//    Dinero de venta/pago  -> Decimal(12,2)
+//    Costos                -> Decimal(12,4)  (el costo por lote puede tener 4 decimales)
+//    Cantidades            -> Decimal(14,3)  (soporta kg/litros con gramos/ml)
+//
+//  REGLAS QUE NO SE PUEDEN EXPRESAR EN PRISMA estan en: reglas_extra.sql
+//  (CHECK de no-negativos, tablas inmutables por trigger, indice trigram).
+// ============================================================================
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================================
+//  ENUMS
+// ============================================================================
+
+enum Rol {
+  ADMIN
+  VENDEDOR
+}
+
+enum UnidadMedida {
+  UNIDAD
+  KG
+  GRAMO
+  LITRO
+  ML
+  PAQUETE
+  CAJA
+  DOCENA
+  BOLSA
+  GALON
+}
+
+enum MetodoPago {
+  EFECTIVO
+  YAPE
+  PLIN
+  TARJETA
+}
+
+enum TipoDocumento {
+  SIN_DOCUMENTO
+  DNI
+  RUC
+  CE
+}
+
+enum TipoComprobante {
+  TICKET // Ticket simple interno (sin valor tributario)
+  BOLETA // Boleta de venta electronica SUNAT
+}
+
+enum EstadoSunat {
+  NO_APLICA // Tickets internos
+  PENDIENTE // Boleta emitida, aun no enviada al OSE/SUNAT
+  ACEPTADO
+  RECHAZADO
+}
+
+enum EstadoVenta {
+  COMPLETADA
+  ANULADA
+}
+
+enum EstadoCaja {
+  ABIERTA
+  CERRADA
+}
+
+enum TipoMovimientoKardex {
+  STOCK_INICIAL
+  COMPRA
+  VENTA
+  MERMA
+  ANULACION_VENTA // Devuelve stock a los mismos lotes
+  AJUSTE
+}
+
+enum MotivoMerma {
+  VENCIMIENTO
+  ROTURA
+  PERDIDA
+  OTRO
+}
+
+enum TipoMovimientoCaja {
+  APERTURA
+  VENTA
+  ABONO_FIADO
+  ANULACION_VENTA
+}
+
+enum TipoMovimientoCredito {
+  CARGO // Venta al fiado (aumenta deuda)
+  ABONO // Pago del cliente (reduce deuda)
+  ANULACION_CARGO // Anulacion de una venta fiada (reduce deuda)
+}
+
+enum AccionAuditoria {
+  CAMBIO_PRECIO
+  ANULACION_VENTA
+  MERMA
+  APERTURA_CAJA
+  CIERRE_CAJA
+  ABONO_FIADO
+  COMPRA
+  PRODUCTO_CREADO
+  PRODUCTO_DESACTIVADO
+  PRODUCTO_EDITADO
+  USUARIO_CREADO
+  USUARIO_MODIFICADO
+  CONFIG_CAMBIADA
+}
+
+// ============================================================================
+//  USUARIOS Y SEGURIDAD
+// ============================================================================
+
+model Usuario {
+  id               String    @id @default(uuid())
+  nombre           String
+  username         String    @unique
+  passwordHash     String // BCrypt
+  rol              Rol       @default(VENDEDOR)
+  activo           Boolean   @default(true)
+  refreshTokenHash String? // Hash del refresh token vigente (rotacion)
+  ultimoLogin      DateTime?
+  creadoEn         DateTime  @default(now())
+  actualizadoEn    DateTime  @updatedAt
+
+  cajas              Caja[]
+  ventas             Venta[]              @relation("VentaVendedor")
+  ventasAnuladas     Venta[]              @relation("VentaAnuladaPor")
+  compras            Compra[]
+  mermas             Merma[]
+  cambiosPrecio      HistorialPrecio[]
+  movimientosKardex  MovimientoKardex[]
+  movimientosCaja    MovimientoCaja[]
+  abonos             AbonoFiado[]
+  movimientosCredito MovimientoCredito[]
+  auditorias         Auditoria[]
+
+  @@map("usuarios")
+}
+
+// ============================================================================
+//  CATALOGO
+// ============================================================================
+
+model Categoria {
+  id        String     @id @default(uuid())
+  nombre    String     @unique
+  activo    Boolean    @default(true)
+  creadoEn  DateTime   @default(now())
+  productos Producto[]
+
+  @@map("categorias")
+}
+
+model Proveedor {
+  id        String     @id @default(uuid())
+  nombre    String
+  ruc       String?    @unique
+  telefono  String?
+  direccion String?
+  activo    Boolean    @default(true)
+  creadoEn  DateTime   @default(now())
+  productos Producto[]
+  compras   Compra[]
+
+  @@map("proveedores")
+}
+
+model Producto {
+  id          String  @id @default(uuid())
+  codigo      String  @unique // SKU o codigo de barras
+  nombre      String
+  descripcion String?
+
+  categoriaId String
+  categoria   Categoria  @relation(fields: [categoriaId], references: [id])
+  proveedorId String? // Proveedor habitual (opcional)
+  proveedor   Proveedor? @relation(fields: [proveedorId], references: [id])
+
+  unidad     UnidadMedida @default(UNIDAD)
+  esPorPeso  Boolean      @default(false) // true => cantidades decimales + teclado numerico
+  afectoIgv  Boolean      @default(true) // false => operacion exonerada
+  precioCompra Decimal    @default(0) @db.Decimal(12, 4) // Ultimo costo (referencial; el costo REAL vive en el lote)
+  precioVenta  Decimal    @db.Decimal(12, 2) // Incluye IGV si es afecto
+  stockMinimo  Decimal    @default(0) @db.Decimal(14, 3)
+  stockActual  Decimal    @default(0) @db.Decimal(14, 3) // Cache = SUM(lotes.cantidadDisponible). Se actualiza SOLO dentro de transacciones.
+
+  // Borrado logico: nunca se elimina fisicamente
+  activo        Boolean   @default(true)
+  desactivadoEn DateTime?
+
+  creadoEn      DateTime @default(now())
+  actualizadoEn DateTime @updatedAt
+
+  lotes             Lote[]
+  historialPrecios  HistorialPrecio[]
+  movimientosKardex MovimientoKardex[]
+  mermas            Merma[]
+  compraDetalles    CompraDetalle[]
+  ventaDetalles     VentaDetalle[]
+
+  @@index([nombre]) // Para busqueda por prefijo; el indice trigram esta en reglas_extra.sql
+  @@index([categoriaId])
+  @@index([activo, stockActual])
+  @@map("productos")
+}
+
+/// Cada cambio de precio guarda anterior, nuevo, fecha y usuario.
+model HistorialPrecio {
+  id                   String   @id @default(uuid())
+  productoId           String
+  producto             Producto @relation(fields: [productoId], references: [id])
+  precioCompraAnterior Decimal  @db.Decimal(12, 4)
+  precioCompraNuevo    Decimal  @db.Decimal(12, 4)
+  precioVentaAnterior  Decimal  @db.Decimal(12, 2)
+  precioVentaNuevo     Decimal  @db.Decimal(12, 2)
+  usuarioId            String
+  usuario              Usuario  @relation(fields: [usuarioId], references: [id])
+  creadoEn             DateTime @default(now())
+
+  @@index([productoId, creadoEn])
+  @@map("historial_precios")
+}
+
+// ============================================================================
+//  COMPRAS Y LOTES (FEFO)
+// ============================================================================
+
+model Compra {
+  id              String          @id @default(uuid())
+  proveedorId     String
+  proveedor       Proveedor       @relation(fields: [proveedorId], references: [id])
+  usuarioId       String
+  usuario         Usuario         @relation(fields: [usuarioId], references: [id])
+  numeroDocumento String? // Factura/guia del proveedor
+  total           Decimal         @db.Decimal(14, 4)
+  notas           String?
+  fecha           DateTime        @default(now())
+  detalles        CompraDetalle[]
+
+  movimientosKardex MovimientoKardex[]
+
+  @@index([proveedorId, fecha])
+  @@map("compras")
+}
+
+model CompraDetalle {
+  id               String    @id @default(uuid())
+  compraId         String
+  compra           Compra    @relation(fields: [compraId], references: [id])
+  productoId       String
+  producto         Producto  @relation(fields: [productoId], references: [id])
+  cantidad         Decimal   @db.Decimal(14, 3)
+  costoUnitario    Decimal   @db.Decimal(12, 4)
+  fechaVencimiento DateTime? @db.Date
+  subtotal         Decimal   @db.Decimal(14, 4)
+
+  lote Lote? // Cada item comprado crea exactamente un lote
+
+  @@index([compraId])
+  @@map("compra_detalles")
+}
+
+/// LOTE: unidad minima de inventario. Guarda su costo unitario REAL y su vencimiento.
+///
+/// Consulta FEFO (dentro de la transaccion de venta):
+///   SELECT * FROM lotes
+///    WHERE "productoId" = $1
+///      AND "cantidadDisponible" > 0
+///      AND ("fechaVencimiento" IS NULL OR "fechaVencimiento" >= CURRENT_DATE)  -- BLOQUEA vencidos
+///    ORDER BY "fechaVencimiento" ASC NULLS LAST, "fechaIngreso" ASC
+///    FOR UPDATE;                                                               -- bloqueo pesimista
+model Lote {
+  id               String         @id @default(uuid())
+  productoId       String
+  producto         Producto       @relation(fields: [productoId], references: [id])
+  compraDetalleId  String?        @unique // null para stock inicial / seed
+  compraDetalle    CompraDetalle? @relation(fields: [compraDetalleId], references: [id])
+  codigoLote       String?
+  costoUnitario    Decimal        @db.Decimal(12, 4)
+  cantidadInicial  Decimal        @db.Decimal(14, 3)
+  cantidadDisponible Decimal      @db.Decimal(14, 3)
+  fechaVencimiento DateTime?      @db.Date // null = no perecible (va al final en FEFO)
+  fechaIngreso     DateTime       @default(now())
+
+  movimientosKardex MovimientoKardex[]
+  consumos          VentaDetalleLote[]
+  mermas            Merma[]
+
+  @@index([productoId, fechaVencimiento, fechaIngreso]) // Orden FEFO
+  @@index([fechaVencimiento]) // Alerta "por vencer"
+  @@map("lotes")
+}
+
+// ============================================================================
+//  KARDEX (INMUTABLE) Y MERMAS
+// ============================================================================
+
+/// Historial inmutable (trigger en reglas_extra.sql bloquea UPDATE/DELETE).
+/// `cantidad` es con signo: positivo = entra, negativo = sale.
+model MovimientoKardex {
+  id              BigInt               @id @default(autoincrement())
+  productoId      String
+  producto        Producto             @relation(fields: [productoId], references: [id])
+  loteId          String?
+  lote            Lote?                @relation(fields: [loteId], references: [id])
+  tipo            TipoMovimientoKardex
+  cantidad        Decimal              @db.Decimal(14, 3)
+  stockResultante Decimal              @db.Decimal(14, 3) // Stock total del producto DESPUES del movimiento
+  costoUnitario   Decimal              @db.Decimal(12, 4)
+  usuarioId       String
+  usuario         Usuario              @relation(fields: [usuarioId], references: [id])
+
+  compraId String?
+  compra   Compra? @relation(fields: [compraId], references: [id])
+  ventaId  String?
+  venta    Venta?  @relation(fields: [ventaId], references: [id])
+  mermaId  String?
+  merma    Merma?  @relation(fields: [mermaId], references: [id])
+
+  nota     String?
+  creadoEn DateTime @default(now())
+
+  @@index([productoId, creadoEn])
+  @@index([ventaId])
+  @@map("kardex")
+}
+
+model Merma {
+  id            String      @id @default(uuid())
+  productoId    String
+  producto      Producto    @relation(fields: [productoId], references: [id])
+  loteId        String
+  lote          Lote        @relation(fields: [loteId], references: [id])
+  cantidad      Decimal     @db.Decimal(14, 3)
+  motivo        MotivoMerma
+  detalle       String // Motivo escrito: OBLIGATORIO (CHECK no vacio en reglas_extra.sql)
+  costoUnitario Decimal     @db.Decimal(12, 4)
+  costoTotal    Decimal     @db.Decimal(14, 4)
+  usuarioId     String
+  usuario       Usuario     @relation(fields: [usuarioId], references: [id])
+  creadoEn      DateTime    @default(now())
+
+  movimientosKardex MovimientoKardex[]
+
+  @@index([creadoEn])
+  @@index([productoId])
+  @@map("mermas")
+}
+
+// ============================================================================
+//  CLIENTES Y FIADO
+// ============================================================================
+
+model Cliente {
+  id              String        @id @default(uuid())
+  nombre          String
+  tipoDocumento   TipoDocumento @default(SIN_DOCUMENTO)
+  numeroDocumento String?       @unique
+  telefono        String?
+  direccion       String?
+  limiteCredito   Decimal       @default(0) @db.Decimal(12, 2) // Configurable por cliente
+  saldoDeuda      Decimal       @default(0) @db.Decimal(12, 2) // Cache de deuda total (se actualiza en transaccion)
+  activo          Boolean       @default(true)
+  creadoEn        DateTime      @default(now())
+  actualizadoEn   DateTime      @updatedAt
+
+  ventas             Venta[]
+  abonos             AbonoFiado[]
+  movimientosCredito MovimientoCredito[]
+
+  @@index([nombre])
+  @@index([saldoDeuda])
+  @@map("clientes")
+}
+
+/// Estado de cuenta: cada cargo y abono con el saldo resultante.
+model MovimientoCredito {
+  id              String                @id @default(uuid())
+  clienteId       String
+  cliente         Cliente               @relation(fields: [clienteId], references: [id])
+  tipo            TipoMovimientoCredito
+  monto           Decimal               @db.Decimal(12, 2) // Siempre positivo; el tipo define el sentido
+  saldoResultante Decimal               @db.Decimal(12, 2)
+  ventaId         String?
+  venta           Venta?                @relation(fields: [ventaId], references: [id])
+  abonoId         String?               @unique
+  abono           AbonoFiado?           @relation(fields: [abonoId], references: [id])
+  usuarioId       String
+  usuario         Usuario               @relation(fields: [usuarioId], references: [id])
+  creadoEn        DateTime              @default(now())
+
+  @@index([clienteId, creadoEn])
+  @@map("movimientos_credito")
+}
+
+model AbonoFiado {
+  id         String     @id @default(uuid())
+  clienteId  String
+  cliente    Cliente    @relation(fields: [clienteId], references: [id])
+  cajaId     String
+  caja       Caja       @relation(fields: [cajaId], references: [id])
+  usuarioId  String
+  usuario    Usuario    @relation(fields: [usuarioId], references: [id])
+  monto      Decimal    @db.Decimal(12, 2)
+  metodoPago MetodoPago
+  referencia String? // N° de operacion Yape/Plin
+  nota       String?
+  creadoEn   DateTime   @default(now())
+
+  aplicaciones       AbonoAplicacion[]
+  movimientoCredito  MovimientoCredito?
+  movimientosCaja    MovimientoCaja[]
+
+  @@index([clienteId, creadoEn])
+  @@map("abonos_fiado")
+}
+
+/// A que ventas fiadas se aplico cada abono (mas antigua primero). Permite mostrar "debes X de la venta Y".
+model AbonoAplicacion {
+  id      String     @id @default(uuid())
+  abonoId String
+  abono   AbonoFiado @relation(fields: [abonoId], references: [id])
+  ventaId String
+  venta   Venta      @relation(fields: [ventaId], references: [id])
+  monto   Decimal    @db.Decimal(12, 2)
+
+  @@index([abonoId])
+  @@index([ventaId])
+  @@map("abono_aplicaciones")
+}
+
+// ============================================================================
+//  CAJA
+// ============================================================================
+
+model Caja {
+  id        String     @id @default(uuid())
+  usuarioId String
+  usuario   Usuario    @relation(fields: [usuarioId], references: [id])
+  estado    EstadoCaja @default(ABIERTA)
+
+  /// TRUCO DE INTEGRIDAD: se llena con el id del usuario mientras la caja esta ABIERTA
+  /// y se pone en NULL al cerrar. El @unique garantiza a nivel de BD
+  /// "una sola caja abierta por usuario" (Postgres permite varios NULL).
+  usuarioAbiertaId String? @unique
+
+  montoInicial   Decimal   @db.Decimal(12, 2)
+  fechaApertura  DateTime  @default(now())
+  fechaCierre    DateTime?
+
+  // Snapshot al cerrar (totales separados por metodo + cuadre)
+  totalEfectivo     Decimal? @db.Decimal(12, 2) // Incluye monto inicial
+  totalYape         Decimal? @db.Decimal(12, 2)
+  totalPlin         Decimal? @db.Decimal(12, 2)
+  totalTarjeta      Decimal? @db.Decimal(12, 2)
+  efectivoEsperado  Decimal? @db.Decimal(12, 2)
+  efectivoContado   Decimal? @db.Decimal(12, 2)
+  diferencia        Decimal? @db.Decimal(12, 2) // contado - esperado (+ sobrante / - faltante)
+  observaciones     String?
+
+  ventas      Venta[]
+  movimientos MovimientoCaja[]
+  abonos      AbonoFiado[]
+
+  @@index([usuarioId, estado])
+  @@index([fechaApertura])
+  @@map("cajas")
+}
+
+/// Libro de caja. `monto` con signo: ventas/abonos suman, anulaciones restan.
+/// Efectivo esperado = SUM(monto) WHERE metodo = EFECTIVO (la APERTURA entra como EFECTIVO).
+model MovimientoCaja {
+  id          BigInt             @id @default(autoincrement())
+  cajaId      String
+  caja        Caja               @relation(fields: [cajaId], references: [id])
+  tipo        TipoMovimientoCaja
+  metodoPago  MetodoPago
+  monto       Decimal            @db.Decimal(12, 2)
+  ventaId     String?
+  venta       Venta?             @relation(fields: [ventaId], references: [id])
+  abonoId     String?
+  abono       AbonoFiado?        @relation(fields: [abonoId], references: [id])
+  usuarioId   String
+  usuario     Usuario            @relation(fields: [usuarioId], references: [id])
+  descripcion String?
+  creadoEn    DateTime           @default(now())
+
+  @@index([cajaId, metodoPago])
+  @@index([ventaId])
+  @@map("movimientos_caja")
+}
+
+// ============================================================================
+//  VENTAS Y COMPROBANTES
+// ============================================================================
+
+/// Correlativos por serie (T001, B001...). Se incrementa con SELECT ... FOR UPDATE
+/// dentro de la transaccion de venta para no duplicar numeros.
+model Correlativo {
+  id           String          @id @default(uuid())
+  tipo         TipoComprobante
+  serie        String
+  ultimoNumero Int             @default(0)
+
+  @@unique([tipo, serie])
+  @@map("correlativos")
+}
+
+model Venta {
+  id         String   @id @default(uuid())
+  cajaId     String
+  caja       Caja     @relation(fields: [cajaId], references: [id])
+  vendedorId String
+  vendedor   Usuario  @relation("VentaVendedor", fields: [vendedorId], references: [id])
+  clienteId  String?
+  cliente    Cliente? @relation(fields: [clienteId], references: [id])
+
+  estado          EstadoVenta     @default(COMPLETADA)
+  tipoComprobante TipoComprobante @default(TICKET)
+  serie           String
+  numero          Int
+
+  // Snapshot del cliente en el comprobante (no cambia aunque se edite el cliente)
+  clienteTipoDoc   TipoDocumento @default(SIN_DOCUMENTO)
+  clienteNumeroDoc String?
+  clienteNombre    String?
+
+  // Montos (precios incluyen IGV 18% en productos afectos)
+  opGravada   Decimal @default(0) @db.Decimal(12, 2) // Base imponible
+  opExonerada Decimal @default(0) @db.Decimal(12, 2)
+  igv         Decimal @default(0) @db.Decimal(12, 2)
+  total       Decimal @db.Decimal(12, 2)
+  /// Redondeo de efectivo: centimos .95-.99 suben al sol siguiente; el resto baja a S/ 0.10. Entre -0.09 y +0.05.
+  /// Solo aplica cuando la venta se paga 100% en efectivo. Se cobra: total + redondeo.
+  redondeo    Decimal @default(0) @db.Decimal(12, 2)
+
+  // Rentabilidad exacta (suma de costos reales de los lotes consumidos)
+  totalCosto Decimal @default(0) @db.Decimal(14, 4)
+  utilidad   Decimal @default(0) @db.Decimal(14, 4)
+
+  // Pago
+  montoPagado      Decimal  @db.Decimal(12, 2) // Dinero realmente aplicado a la venta (sin vuelto)
+  efectivoRecibido Decimal? @db.Decimal(12, 2) // Con cuanto pago el cliente en efectivo
+  vuelto           Decimal  @default(0) @db.Decimal(12, 2)
+  esFiado          Boolean  @default(false)
+  saldoPendiente   Decimal  @default(0) @db.Decimal(12, 2) // > 0 solo en ventas fiadas
+
+  // SUNAT (preparado para integrar un OSE/PSE)
+  estadoSunat EstadoSunat @default(NO_APLICA)
+  hashCpe     String?
+
+  // Anulacion (solo ADMIN, motivo obligatorio)
+  anuladaPorId    String?
+  anuladaPor      Usuario?  @relation("VentaAnuladaPor", fields: [anuladaPorId], references: [id])
+  motivoAnulacion String?
+  fechaAnulacion  DateTime?
+
+  fecha DateTime @default(now())
+
+  detalles           VentaDetalle[]
+  pagos              PagoVenta[]
+  movimientosKardex  MovimientoKardex[]
+  movimientosCaja    MovimientoCaja[]
+  movimientosCredito MovimientoCredito[]
+  abonoAplicaciones  AbonoAplicacion[]
+
+  @@unique([serie, numero])
+  @@index([fecha])
+  @@index([estado, fecha])
+  @@index([cajaId])
+  @@index([vendedorId, fecha])
+  @@index([clienteId, saldoPendiente])
+  @@map("ventas")
+}
+
+model VentaDetalle {
+  id         String   @id @default(uuid())
+  ventaId    String
+  venta      Venta    @relation(fields: [ventaId], references: [id])
+  productoId String
+  producto   Producto @relation(fields: [productoId], references: [id])
+
+  // Snapshot del producto al momento de vender
+  codigoProducto String
+  nombreProducto String
+  unidad         UnidadMedida
+
+  cantidad       Decimal @db.Decimal(14, 3)
+  precioUnitario Decimal @db.Decimal(12, 2)
+  subtotal       Decimal @db.Decimal(12, 2)
+  afectoIgv      Boolean @default(true)
+  baseImponible  Decimal @db.Decimal(12, 2)
+  igv            Decimal @db.Decimal(12, 2)
+
+  costoTotal Decimal @db.Decimal(14, 4) // SUM(consumos.costoTotal)
+  utilidad   Decimal @db.Decimal(14, 4) // subtotal(sin IGV) - costoTotal
+
+  consumos VentaDetalleLote[]
+
+  @@index([ventaId])
+  @@index([productoId])
+  @@map("venta_detalles")
+}
+
+/// De QUE lote(s) salio cada item vendido y a que costo real.
+/// Es la base para: utilidad exacta y para devolver el stock a los MISMOS lotes al anular.
+model VentaDetalleLote {
+  id             String       @id @default(uuid())
+  ventaDetalleId String
+  ventaDetalle   VentaDetalle @relation(fields: [ventaDetalleId], references: [id])
+  loteId         String
+  lote           Lote         @relation(fields: [loteId], references: [id])
+  cantidad       Decimal      @db.Decimal(14, 3)
+  costoUnitario  Decimal      @db.Decimal(12, 4)
+  costoTotal     Decimal      @db.Decimal(14, 4)
+
+  @@index([ventaDetalleId])
+  @@index([loteId])
+  @@map("venta_detalle_lotes")
+}
+
+/// Pagos mixtos: una venta puede tener N filas (Efectivo + Yape + ...).
+/// `monto` = parte de la venta cubierta con ese metodo (el vuelto ya esta descontado del efectivo).
+/// Suma de pagos + saldoPendiente = total de la venta.
+model PagoVenta {
+  id         String     @id @default(uuid())
+  ventaId    String
+  venta      Venta      @relation(fields: [ventaId], references: [id])
+  metodoPago MetodoPago
+  monto      Decimal    @db.Decimal(12, 2)
+  referencia String? // N° de operacion Yape/Plin/Tarjeta
+
+  @@index([ventaId])
+  @@map("pagos_venta")
+}
+
+// ============================================================================
+//  CONFIGURACION Y AUDITORIA
+// ============================================================================
+
+/// Fila unica (id = 1).
+model Configuracion {
+  id                      Int      @id @default(1)
+  nombreNegocio           String   @default("Mi Bodega")
+  ruc                     String?
+  direccion               String?
+  telefono                String?
+  igvPorcentaje           Decimal  @default(18) @db.Decimal(5, 2)
+  diasAlertaVencimiento   Int      @default(15) // 7, 15 o 30
+  serieTicket             String   @default("T001")
+  serieBoleta             String   @default("B001")
+  mensajePieTicket        String   @default("¡Gracias por su compra!")
+  /// Versión del catálogo de productos ya importado (evita volver a importarlo en cada arranque)
+  catalogoVersion         Int      @default(0)
+  actualizadoEn           DateTime @updatedAt
+
+  @@map("configuracion")
+}
+
+/// Registro inmutable de quien hizo que y cuando (trigger bloquea UPDATE/DELETE).
+model Auditoria {
+  id         BigInt          @id @default(autoincrement())
+  usuarioId  String?
+  usuario    Usuario?        @relation(fields: [usuarioId], references: [id])
+  accion     AccionAuditoria
+  entidad    String // "Venta", "Producto", "Caja", ...
+  entidadId  String
+  detalle    Json? // { antes: {...}, despues: {...}, motivo: "..." }
+  ip         String?
+  creadoEn   DateTime        @default(now())
+
+  @@index([accion, creadoEn])
+  @@index([usuarioId, creadoEn])
+  @@index([entidad, entidadId])
+  @@map("auditoria")
+}
