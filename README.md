@@ -23,6 +23,7 @@ y en tablets o celulares conectados al mismo Wi-Fi, **sin necesidad de internet*
 - [Si algo falla](#si-algo-falla)
 - [Para programadores](#para-programadores)
 - [Qué falta](#qué-falta)
+- [Licencia](#licencia)
 
 ---
 
@@ -275,3 +276,10 @@ Ordenado por importancia:
 4. **Conexión segura (https) en la red del local**, para usar la cámara en tablets y celulares.
 5. **Cargar o actualizar productos desde un Excel** dentro de la aplicación.
 6. **Seguir vendiendo si se apaga la computadora principal.** Hoy todo depende de ella.
+
+---
+
+## Licencia
+
+Código abierto bajo la [licencia MIT](LICENSE): puedes usarlo, modificarlo y compartirlo libremente, siempre que
+mantengas el aviso de autoría. Hecho por [MaggiePeru](https://github.com/MaggiePeru).
