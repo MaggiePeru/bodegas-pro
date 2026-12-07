@@ -23,12 +23,12 @@ export default function Caja() {
           <section className="rounded-3xl border-3 border-cobrar bg-papel p-6">
             <p className="text-lg text-suave">Abierta desde {fechaHora(caja.caja!.fechaApertura)} con {soles(caja.caja!.montoInicial)}</p>
             <p className="mt-2 text-lg">Debe haber en el cajón:</p>
-            <p className="num font-display text-6xl font-bold text-cobrar">{soles(caja.efectivoEsperado)}</p>
+            <p className="num whitespace-nowrap font-display text-5xl font-bold text-cobrar sm:text-6xl">{soles(caja.efectivoEsperado)}</p>
             <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
               {(Object.keys(METODOS) as Metodo[]).map((m) => (
                 <div key={m} className={`rounded-2xl border-3 p-4 ${METODOS[m].borde} ${METODOS[m].claro}`}>
                   <p className="text-lg font-bold">{METODOS[m].nombre}</p>
-                  <p className="num text-2xl font-bold">{soles(caja.totalesPorMetodo?.[m])}</p>
+                  <p className="num whitespace-nowrap text-xl font-bold sm:text-2xl">{soles(caja.totalesPorMetodo?.[m])}</p>
                 </div>
               ))}
             </div>

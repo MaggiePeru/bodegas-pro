@@ -25,7 +25,8 @@ const normalizar = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toL
 
 /** Configuración base, series de comprobantes y usuarios iniciales. Es idempotente. */
 export async function asegurarBase(prisma: PrismaClient, opciones: { crearUsuarios?: boolean } = {}) {
-  await prisma.configuracion.upsert({ where: { id: 1 }, update: {}, create: { id: 1 } });
+  const nombreInicial = process.env.SEED_NOMBRE_NEGOCIO?.trim();
+  await prisma.configuracion.upsert({ where: { id: 1 }, update: {}, create: { id: 1, ...(nombreInicial ? { nombreNegocio: nombreInicial.slice(0, 80) } : {}) } });
   const cfg = await prisma.configuracion.findUniqueOrThrow({ where: { id: 1 } });
   await prisma.correlativo.upsert({ where: { tipo_serie: { tipo: 'TICKET', serie: cfg.serieTicket } }, update: {}, create: { tipo: 'TICKET', serie: cfg.serieTicket } });
   await prisma.correlativo.upsert({ where: { tipo_serie: { tipo: 'BOLETA', serie: cfg.serieBoleta } }, update: {}, create: { tipo: 'BOLETA', serie: cfg.serieBoleta } });
@@ -49,6 +50,11 @@ export async function asegurarBase(prisma: PrismaClient, opciones: { crearUsuari
 export async function importarCatalogo(prisma: PrismaClient, opciones: { forzar?: boolean } = {}) {
   const cfg = await prisma.configuracion.findUniqueOrThrow({ where: { id: 1 } });
   if (!opciones.forzar && cfg.catalogoVersion >= CATALOGO_VERSION) return 0;
+  // El dueño eligió empezar con el catálogo vacío: se anota para no volver a ofrecerlo en cada arranque.
+  if (process.env.CARGAR_CATALOGO === 'false') {
+    await prisma.configuracion.update({ where: { id: 1 }, data: { catalogoVersion: CATALOGO_VERSION } });
+    return 0;
+  }
   const admin = await prisma.usuario.findFirst({ where: { rol: 'ADMIN' }, orderBy: { creadoEn: 'asc' } });
   if (!admin) throw new Error('Se necesita al menos un administrador para importar el catálogo.');
   const conStock = (process.env.STOCK_DE_EJEMPLO ?? 'true') !== 'false';

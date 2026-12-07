@@ -36,6 +36,30 @@ describe('Flujo completo del sistema', () => {
       expect(r1.body.accessToken).toBeDefined();
       await ctx.http().post('/auth/refresh').send({ refreshToken: l.body.refreshToken }).expect(401);
     });
+    it('varios dispositivos a la vez: PC y celular del mismo usuario no se expulsan entre sí', async () => {
+      const pc = await ctx.http().post('/auth/login').set('User-Agent', 'PC mostrador').send({ username: 'admin', password: 'Clave#1234' }).expect(200);
+      const cel = await ctx.http().post('/auth/login').set('User-Agent', 'Celular').send({ username: 'admin', password: 'Clave#1234' }).expect(200);
+      // Los dos renuevan su sesión sin problema
+      const pc2 = await ctx.http().post('/auth/refresh').send({ refreshToken: pc.body.refreshToken }).expect(200);
+      const cel2 = await ctx.http().post('/auth/refresh').send({ refreshToken: cel.body.refreshToken }).expect(200);
+      expect(await ctx.prisma.sesionUsuario.count({ where: { usuario: { username: 'admin' } } })).toBeGreaterThanOrEqual(2);
+      // Cerrar sesión en el celular no cierra la PC
+      await ctx.http().post('/auth/logout').set({ Authorization: `Bearer ${cel2.body.accessToken}` }).send({ refreshToken: cel2.body.refreshToken }).expect(200);
+      await ctx.http().post('/auth/refresh').send({ refreshToken: cel2.body.refreshToken }).expect(401);
+      const pc3 = await ctx.http().post('/auth/refresh').send({ refreshToken: pc2.body.refreshToken }).expect(200);
+      // Cambiar la contraseña cierra TODAS las sesiones
+      await ctx.http().patch(`/usuarios/${admin.id}`).set(auth(admin)).send({ password: 'OtraClave#99' }).expect(200);
+      await ctx.http().post('/auth/refresh').send({ refreshToken: pc3.body.refreshToken }).expect(401);
+      expect(await ctx.prisma.sesionUsuario.count({ where: { usuarioId: admin.id } })).toBe(0);
+    });
+
+    it('reusar un refresh token ya usado cierra esa sesión (posible robo)', async () => {
+      const l = await ctx.http().post('/auth/login').send({ username: 'vendedor', password: 'Clave#1234' }).expect(200);
+      const r1 = await ctx.http().post('/auth/refresh').send({ refreshToken: l.body.refreshToken }).expect(200);
+      await ctx.http().post('/auth/refresh').send({ refreshToken: l.body.refreshToken }).expect(401); // token viejo
+      await ctx.http().post('/auth/refresh').send({ refreshToken: r1.body.refreshToken }).expect(401); // la sesión quedó cerrada
+    });
+
     it('usuario desactivado pierde acceso al instante', async () => {
       await ctx.http().patch(`/usuarios/${vend.id}`).set(auth(admin)).send({ activo: false }).expect(200);
       await ctx.http().get('/productos').set(auth(vend)).expect(401);
@@ -411,6 +435,7 @@ describe('Flujo completo del sistema', () => {
   // ---------------------------------------------------------------- Seed
   describe('Seed automático (catálogo peruano)', () => {
     it('carga los 213 productos del catálogo con categorías y lotes; stock = suma de lotes', async () => {
+      await ctx.prisma.sesionUsuario.deleteMany({ where: { usuario: { rol: 'VENDEDOR' } } });
       await ctx.prisma.usuario.deleteMany({ where: { rol: 'VENDEDOR' } });
       await ejecutarSeed(ctx.prisma);
       const catalogo = leerCatalogo();
@@ -453,6 +478,14 @@ describe('Flujo completo del sistema', () => {
       } finally { delete process.env.STOCK_DE_EJEMPLO; }
     });
 
+    it('instalación real: catálogo vacío si CARGAR_CATALOGO=false, y no se vuelve a ofrecer', async () => {
+      process.env.CARGAR_CATALOGO = 'false';
+      try { await ejecutarSeed(ctx.prisma); } finally { delete process.env.CARGAR_CATALOGO; }
+      expect(await ctx.prisma.producto.count()).toBe(0);
+      await ejecutarSeed(ctx.prisma); // siguiente arranque, ya sin la variable
+      expect(await ctx.prisma.producto.count()).toBe(0);
+    });
+
     it('con el seed cargado se vende de inmediato y sale primero el lote que vence antes', async () => {
       await ejecutarSeed(ctx.prisma);
       await abrirCaja(ctx, admin, 50);
@@ -481,7 +514,14 @@ describe('Flujo completo del sistema', () => {
       expect(await ctx.prisma.auditoria.count({ where: { accion: 'PRODUCTO_EDITADO' } })).toBe(1);
     });
 
-    it('nombre del negocio visible sin iniciar sesión (pantalla de ingreso)', async () => {
+    it('direcciones para conectar celulares: requiere sesión y solo da IPs privadas', async () => {
+      await ctx.http().get('/sistema/conexion').expect(401);
+      const r = await ctx.http().get('/sistema/conexion').set(auth(vend)).expect(200);
+      expect(r.body.puerto).toBeGreaterThan(0);
+      for (const d of r.body.direcciones) expect(d.url).toMatch(/^http:\/\/(192\.168|10\.|172\.)/);
+    });
+
+        it('nombre del negocio visible sin iniciar sesión (pantalla de ingreso)', async () => {
       const r = await ctx.http().get('/configuracion/publica').expect(200);
       expect(r.body).toEqual({ nombreNegocio: 'Mi Bodega' });
     });

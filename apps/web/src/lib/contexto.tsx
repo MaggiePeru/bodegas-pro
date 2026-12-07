@@ -19,7 +19,8 @@ export function ProveedorAuth({ children }: { children: ReactNode }) {
     setUsuario(r.usuario);
   };
   const salir = () => {
-    api('/auth/logout', { method: 'POST' }).catch(() => {});
+    // Cierra solo la sesión de ESTE dispositivo; las de otros equipos siguen abiertas
+    api('/auth/logout', { method: 'POST', body: { refreshToken: sesion.refreshToken() ?? undefined } }).catch(() => {});
     sesion.borrar();
     setUsuario(null);
   };

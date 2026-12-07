@@ -17,9 +17,11 @@ y en tablets o celulares conectados al mismo Wi-Fi, **sin necesidad de internet*
 ## Contenido
 
 - [Qué puede hacer](#qué-puede-hacer)
-- [Cómo instalarlo y probarlo](#cómo-instalarlo-y-probarlo)
+- [Instalarlo en una bodega real](#instalarlo-en-una-bodega-real)
+- [Usarlo desde el celular o la tablet](#usarlo-desde-el-celular-o-la-tablet)
+- [Probarlo en tu computadora](#probarlo-en-tu-computadora)
 - [Cómo se usa](#cómo-se-usa)
-- [Antes de usarlo en tu bodega de verdad](#antes-de-usarlo-en-tu-bodega-de-verdad)
+- [Antes de empezar a vender de verdad](#antes-de-empezar-a-vender-de-verdad)
 - [Si algo falla](#si-algo-falla)
 - [Para programadores](#para-programadores)
 - [Qué falta](#qué-falta)
@@ -52,7 +54,52 @@ y en tablets o celulares conectados al mismo Wi-Fi, **sin necesidad de internet*
 
 ---
 
-## Cómo instalarlo y probarlo
+## Instalarlo en una bodega real
+
+Un instalador de un solo clic deja todo listo en la computadora del cliente (Windows 10 u 11):
+
+1. Descarga el proyecto (botón verde **Code → Download ZIP**) y descomprímelo.
+2. En la carpeta **`instalador`**, doble clic en **`INSTALAR-EN-BODEGA.bat`** y acepta el permiso de administrador.
+3. Responde 7 preguntas: nombre de la bodega, contraseñas del dueño y del vendedor, catálogo, copia extra de respaldos…
+4. Déjalo trabajar de 10 a 20 minutos.
+
+Instala **PostgreSQL** y **Node.js** si faltan (sin Docker) y deja el sistema así:
+
+- **Arranca solo** al prender la computadora, sin ventanas, y se reinicia solo si algo falla.
+- **Copias de seguridad automáticas** todos los días a las 13:00 y 21:30, con copia extra opcional en OneDrive o un USB.
+- **Ícono "Bodegas Pro"** en el escritorio, que lo abre como una aplicación.
+- **Celulares y tablets** del Wi-Fi de la bodega pueden entrar.
+
+El mismo instalador **actualiza** a una versión nueva sin tocar los datos, y la carpeta `instalador` trae
+`RESPALDAR-AHORA.bat`, `RESTAURAR-RESPALDO.bat` y `REINICIAR-SISTEMA.bat`.
+
+**Guía completa, con lista de verificación para el día de la instalación:
+[docs/INSTALACION-BODEGA.md](docs/INSTALACION-BODEGA.md)**
+
+---
+
+## Usarlo desde el celular o la tablet
+
+Sí: cualquier celular o tablet conectado al **mismo Wi-Fi** de la bodega puede usarlo, sin internet.
+En la computadora entra a **Ajustes → Celulares y tablets**, escanea el código QR con la cámara del celular y entra
+con tu usuario. Para dejarlo como app: en Chrome, menú **⋮ → Agregar a pantalla principal**.
+
+Cada persona entra con su usuario, y el dueño puede tener su sesión abierta en la computadora y en su celular a la vez.
+
+<p align="center">
+  <img src="docs/capturas/13-celulares-qr.png" alt="Ajustes, Celulares y tablets, con código QR" width="58%">
+  <img src="docs/capturas/14-celular-inicio.png" alt="Inicio en un celular" width="19%">
+  <img src="docs/capturas/15-celular-caja.png" alt="Caja en un celular" width="19%">
+</p>
+
+> La computadora debe estar prendida, porque guarda los datos. Para escanear códigos en una tablet usa un lector
+> Bluetooth: el navegador no deja usar la cámara del celular sin conexión segura (https).
+
+---
+
+## Probarlo en tu computadora
+
+Para conocerlo o programar, sin instalar nada permanente. Usa Docker para la base de datos.
 
 ### 1. Instala estos dos programas (solo una vez)
 
@@ -94,12 +141,6 @@ Al terminar se abre solo el navegador en **http://localhost:3000**.
 2. Toca dos productos y luego **COBRAR**.
 3. Toca el billete **S/ 50**: el vuelto aparece al instante. Toca **CONFIRMAR COBRO** e **IMPRIMIR TICKET**.
 4. Prueba **FIAR** con un cliente nuevo y al final **Caja → CERRAR CAJA**.
-
-### Usarlo desde una tablet o celular del local
-
-Con la computadora encendida y el sistema abierto, en la tablet (conectada al **mismo Wi-Fi**) entra a
-`http://IP-DE-LA-COMPUTADORA:3000`. La IP la ves en Windows escribiendo `ipconfig` en una ventana de comandos
-(es la "Dirección IPv4", algo como `192.168.1.25`). Si no conecta, permite Node.js en el Firewall de Windows.
 
 ---
 
@@ -150,27 +191,19 @@ de **.95 a .99 sube** al sol siguiente (S/ 10.97 → S/ 11.00) y **el resto baja
 
 ---
 
-## Antes de usarlo en tu bodega de verdad
+## Antes de empezar a vender de verdad
 
-El sistema viene con **stock y fechas de vencimiento de ejemplo** para poder probarlo. Para usarlo de verdad:
+El instalador de la bodega ya se encarga de las contraseñas, de empezar sin stock de ejemplo y de las copias de
+seguridad. Lo que queda por hacer con el dueño:
 
-1. **Empieza sin stock de ejemplo.** Abre `apps/api/.env` con el Bloc de notas y cambia a `STOCK_DE_EJEMPLO=false`.
-   Si ya lo probaste y quieres empezar de cero, cierra el sistema y en la carpeta ejecuta `docker compose down -v`.
-   **Esto borra todas las ventas y datos.** Al volver a iniciar, el catálogo se carga sin stock.
-2. **Cambia las contraseñas** de `admin` y `vendedor` en **Ajustes → Usuarios**. Crea un usuario para cada persona que atiende.
-3. **Escribe los datos de tu bodega** (nombre, RUC, dirección) en **Ajustes → Mi negocio**. Salen en el ticket.
-4. **Registra tu mercadería** con **Compras**, indicando cantidad, costo y fecha de vencimiento.
-5. **Saca una copia de seguridad cada semana** (todavía no es automática). En la carpeta del sistema:
-   ```
-   docker compose exec -T db pg_dump -U postgres bodegas_pro > respaldo.sql
-   ```
-   y guarda `respaldo.sql` en un USB o en la nube.
-6. **Revisa con tu contador:** la ganancia se calcula con IGV incluido, y las boletas de más de S/ 700 piden DNI o RUC.
+1. **Datos de la bodega** (RUC, dirección, teléfono) en **Ajustes → Mi negocio**. Salen en el ticket.
+2. **Inventario inicial:** cuenta la mercadería y regístrala con **Compras** (cantidad, costo y vencimiento).
+3. **Un usuario para cada persona** que atiende, en **Ajustes → Usuarios**.
+4. **Códigos de barras reales:** la primera vez que escanees cada producto, elige *"Es un producto que ya tengo"*.
+5. **Revisa con el contador:** el ticket es un control interno, no un comprobante de pago de SUNAT. La ganancia se
+   calcula con IGV incluido, y las boletas de más de S/ 700 piden DNI o RUC.
 
-### Actualizar a una versión nueva
-
-Reemplaza los archivos por los de la versión nueva **sin borrar** `apps/api/.env` y vuelve a abrir `iniciar.bat`.
-Detecta solo que hay una versión nueva, reinstala y prepara la pantalla. Tus ventas y productos no se tocan.
+La guía [docs/INSTALACION-BODEGA.md](docs/INSTALACION-BODEGA.md) trae la lista completa, la capacitación y la marcha blanca.
 
 ---
 
@@ -182,7 +215,9 @@ Detecta solo que hay una versión nueva, reinstala y prepara la pantalla. Tus ve
 | `Falta Docker` o `No se pudo encender la base de datos` | Abre Docker Desktop y espera a que diga **"Engine running"**. |
 | `port is already allocated` | Otro programa usa el puerto **55432**. Cambia el número en `docker-compose.yml` y en `apps/api/.env`. |
 | `EPERM: operation not permitted` | Reinicia la computadora (Windows dejó archivos bloqueados), borra la carpeta `node_modules` y vuelve a abrir `iniciar.bat`. |
-| La tablet no conecta | Misma red Wi-Fi que la computadora, y permite Node.js en el Firewall de Windows. |
+| La tablet no conecta | Misma red Wi-Fi que la computadora, y la red de Windows marcada como **privada**. |
+
+Problemas de la instalación en una bodega: ver la tabla al final de [docs/INSTALACION-BODEGA.md](docs/INSTALACION-BODEGA.md).
 
 ---
 
@@ -193,10 +228,11 @@ Detecta solo que hay una versión nueva, reinstala y prepara la pantalla. Tus ve
 | Parte | Tecnología |
 |---|---|
 | Interfaz | React 18 + Vite + Tailwind CSS + Lucide, fuentes Atkinson Hyperlegible y Fredoka |
-| Servidor | Node.js + NestJS 10, autenticación JWT (access + refresh con rotación), BCrypt |
+| Servidor | Node.js + NestJS 10, autenticación JWT (access + refresh con rotación, una sesión por dispositivo), BCrypt |
 | Base de datos | PostgreSQL 16 + Prisma 7 |
 | Documentos | ExcelJS (.xlsx), PDFKit (tickets de 80 mm y reportes) |
 | Códigos de barras | Lector USB/Bluetooth como teclado + cámara con zxing |
+| Instalación en Windows | PowerShell + winget (PostgreSQL 16 y Node.js LTS), Programador de tareas, `pg_dump` para respaldos |
 
 ### Estructura
 
@@ -205,23 +241,25 @@ bodegas-pro/
 ├── apps/
 │   ├── api/                     Servidor NestJS (también sirve la interfaz compilada)
 │   │   ├── prisma/
-│   │   │   ├── schema.prisma        Modelo de datos (23 tablas)
+│   │   │   ├── schema.prisma        Modelo de datos (24 tablas)
 │   │   │   ├── reglas_extra.sql     Reglas que Prisma no expresa: CHECK, historial inmutable, búsqueda
 │   │   │   └── catalogo-peru.json   Catálogo inicial de 213 productos
 │   │   ├── src/
 │   │   │   ├── common/              Dinero, bloqueos, errores en español, guardias de rol
 │   │   │   ├── modules/             auth, usuarios, catalogo, inventario, caja, ventas,
-│   │   │   │                        clientes, alertas, reportes, auditoria, configuracion
+│   │   │   │                        clientes, alertas, reportes, auditoria, configuracion, sistema
 │   │   │   └── seed/                Datos iniciales e importación del catálogo
-│   │   └── test/                    56 pruebas (incluye concurrencia)
+│   │   ├── scripts/                 supervisor.js, respaldo.js, restaurar.js (producción)
+│   │   └── test/                    60 pruebas (incluye concurrencia)
 │   └── web/                     Interfaz React
 │       └── src/
 │           ├── components/          Botones, teclado numérico, kiosko, escáner
 │           ├── lib/                 Cliente HTTP, formato de soles, centro de teclado
 │           └── pages/               Inicio, Vender, Caja, Fiado, Ventas, Productos, Compras, Reportes, Ajustes
-├── docs/                        Capturas y documentación técnica
-├── docker-compose.yml           PostgreSQL en el puerto 55432
-├── iniciar.bat / iniciar.sh     Instalación e inicio en un clic
+├── instalador/                  Instalación real en Windows: INSTALAR-EN-BODEGA.bat y herramientas
+├── docs/                        Guía de instalación, arquitectura y capturas
+├── docker-compose.yml           PostgreSQL en el puerto 55432 (para probar)
+├── iniciar.bat / iniciar.sh     Probarlo con Docker en un clic
 └── VERSION                      Al cambiarla, el instalador reinstala y recompila solo
 ```
 
@@ -234,7 +272,7 @@ bodegas-pro/
 | `npm run dev` | Modo desarrollo: API en `:3000` e interfaz en `:5173`, con recarga en vivo |
 | `npm run compilar` | Compila la interfaz y la API |
 | `npm run iniciar` | Producción: todo en http://localhost:3000 |
-| `npm test` | Ejecuta las 56 pruebas del servidor (antes, una vez: `npm run test:preparar-bd --prefix apps/api`) |
+| `npm test` | Ejecuta las 60 pruebas del servidor (antes, una vez: `npm run test:preparar-bd --prefix apps/api`) |
 
 ### Lo que lo hace confiable
 
@@ -269,13 +307,14 @@ Una bodega muy concurrida hace unas 250 ventas **al día**: el rendimiento no es
 
 Ordenado por importancia:
 
-1. **Copias de seguridad automáticas.** Hoy son manuales (ver arriba).
-2. **Envío de boletas a SUNAT.** El PDF de la boleta se genera con IGV, pero el envío requiere contratar un proveedor
+1. **Envío de boletas a SUNAT.** El PDF de la boleta se genera con IGV, pero el envío requiere contratar un proveedor
    de facturación electrónica (OSE o PSE).
-3. **Imprimir directo en la ticketera**, sin abrir el PDF.
-4. **Conexión segura (https) en la red del local**, para usar la cámara en tablets y celulares.
-5. **Cargar o actualizar productos desde un Excel** dentro de la aplicación.
+2. **Imprimir directo en la ticketera**, sin abrir el PDF.
+3. **Conexión segura (https) en la red del local**, para usar la cámara en tablets y celulares.
+4. **Cargar o actualizar productos desde un Excel** dentro de la aplicación.
+5. **Cargar deudas antiguas de fiado** al empezar (hoy se siguen en el cuaderno hasta que se paguen).
 6. **Seguir vendiendo si se apaga la computadora principal.** Hoy todo depende de ella.
+7. **Probar el instalador en muchas computadoras distintas.** Se probaron sus piezas, pero aún no en Windows real.
 
 ---
 

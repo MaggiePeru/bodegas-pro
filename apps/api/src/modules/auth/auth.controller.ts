@@ -1,15 +1,15 @@
-import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Post } from '@nestjs/common';
 import { Publico, UsuarioActual } from '../../common/decorators';
 import { AuthService } from './auth.service';
-import { LoginDto, RefreshDto } from './auth.dto';
+import { LoginDto, LogoutDto, RefreshDto } from './auth.dto';
 
 @Controller('auth')
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
   @Publico() @Post('login') @HttpCode(200)
-  login(@Body() dto: LoginDto) {
-    return this.auth.login(dto.username, dto.password);
+  login(@Body() dto: LoginDto, @Headers('user-agent') agente?: string) {
+    return this.auth.login(dto.username, dto.password, agente);
   }
 
   @Publico() @Post('refresh') @HttpCode(200)
@@ -18,8 +18,8 @@ export class AuthController {
   }
 
   @Post('logout') @HttpCode(200)
-  logout(@UsuarioActual() u: UsuarioActual) {
-    return this.auth.logout(u.id);
+  logout(@UsuarioActual() u: UsuarioActual, @Body() dto: LogoutDto) {
+    return this.auth.logout(u.id, dto.refreshToken);
   }
 
   @Get('yo')

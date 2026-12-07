@@ -3,3 +3,6 @@ dist
 apps/api/.env
 apps/api/src/generated
 *.log
+registros/
+respaldos/
+datos-instalacion.txt

@@ -28,7 +28,7 @@ export function Marco() {
       <nav aria-label="Menú principal" className="order-2 flex shrink-0 gap-1 overflow-x-auto bg-menu p-2 md:order-1 md:w-[124px] md:flex-col md:overflow-y-auto">
         {items.map(({ a, texto, icono: Icono, color }) => (
           <NavLink key={a} to={a} end={a === '/'}
-            className={({ isActive }) => `group flex min-h-[78px] min-w-[86px] flex-col items-center justify-center gap-1 rounded-2xl px-1 font-display text-[16px] font-semibold transition-colors ${isActive ? 'bg-sol text-tinta shadow-[0_4px_0_#C99A00]' : 'text-white hover:bg-menu-oscuro'}`}>
+            className={({ isActive }) => `group flex min-h-[78px] min-w-[74px] flex-col items-center justify-center gap-1 rounded-2xl px-1 font-display text-[16px] font-semibold transition-colors ${isActive ? 'bg-sol text-tinta shadow-[0_4px_0_#C99A00]' : 'text-white hover:bg-menu-oscuro'}`}>
             {({ isActive }) => (
               <>
                 <span className={`flex h-11 w-11 items-center justify-center rounded-xl ${isActive ? 'bg-papel text-tinta' : `${color} ${color.includes('text-') ? '' : 'text-white'}`}`}>
@@ -44,19 +44,19 @@ export function Marco() {
       <div className="order-1 flex min-h-0 flex-1 flex-col md:order-2">
         <header className="bg-papel">
           <TiraToldo />
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b-3 border-linea px-4 py-2">
-            <div className="flex items-center gap-3">
-              <span className="font-display text-2xl font-semibold">{config?.nombreNegocio ?? 'Bodegas Pro'}</span>
+          <div className="flex items-center justify-between gap-3 border-b-3 border-linea px-4 py-2">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="truncate font-display text-xl font-semibold sm:text-2xl">{config?.nombreNegocio ?? 'Bodegas Pro'}</span>
               {caja && (
-                <NavLink to="/caja" className={`rounded-full border-3 px-4 py-1 font-display text-base font-semibold ${caja.abierta ? 'border-cobrar bg-cobrar-claro text-cobrar' : 'border-peligro bg-peligro-claro text-peligro'}`}>
+                <NavLink to="/caja" className={`shrink-0 whitespace-nowrap rounded-full border-3 px-3 py-1 font-display text-base font-semibold sm:px-4 ${caja.abierta ? 'border-cobrar bg-cobrar-claro text-cobrar' : 'border-peligro bg-peligro-claro text-peligro'}`}>
                   {caja.abierta ? 'Caja abierta' : 'Caja cerrada'}
                 </NavLink>
               )}
             </div>
-            <div className="flex items-center gap-3">
-              <span className="hidden text-lg sm:inline"><b>{usuario?.nombre}</b> <span className="text-suave">({usuario?.rol === 'ADMIN' ? 'Administrador' : 'Vendedor'})</span></span>
-              <button onClick={salir} className="flex min-h-[60px] items-center gap-2 rounded-2xl border-3 border-linea px-4 font-display text-lg font-semibold hover:bg-fondo">
-                <LogOut size={24} /> Salir
+            <div className="flex shrink-0 items-center gap-3">
+              <span className="hidden text-lg lg:inline"><b>{usuario?.nombre}</b> <span className="text-suave">({usuario?.rol === 'ADMIN' ? 'Administrador' : 'Vendedor'})</span></span>
+              <button onClick={salir} aria-label="Salir" className="flex min-h-[60px] min-w-[60px] items-center justify-center gap-2 rounded-2xl border-3 border-linea px-3 font-display text-lg font-semibold hover:bg-fondo sm:px-4">
+                <LogOut size={24} /> <span className="hidden sm:inline">Salir</span>
               </button>
             </div>
           </div>

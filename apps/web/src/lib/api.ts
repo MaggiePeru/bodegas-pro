@@ -16,6 +16,7 @@ const escribir = (k: string, v: string | null) => { try { v === null ? localStor
 
 export const sesion = {
   usuario(): Usuario | null { const u = leer(K_USUARIO); return u ? JSON.parse(u) : null; },
+  refreshToken(): string | null { return leer(K_REFRESH); },
   guardar(accessToken: string, refreshToken: string, usuario?: Usuario) {
     escribir(K_ACCESS, accessToken); escribir(K_REFRESH, refreshToken);
     if (usuario) escribir(K_USUARIO, JSON.stringify(usuario));

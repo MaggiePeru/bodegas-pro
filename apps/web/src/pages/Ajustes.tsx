@@ -1,4 +1,5 @@
-import { KeyRound, Save, UserCheck, UserPlus, UserX } from 'lucide-react';
+import { KeyRound, MonitorSmartphone, Save, Smartphone, UserCheck, UserPlus, UserX, Wifi } from 'lucide-react';
+import QRCode from 'qrcode';
 import { FormEvent, useEffect, useState } from 'react';
 import { Boton, Campo, Cargando, Modal, Opciones, Paginador, Titulo, useAviso, useDatos } from '../components/ui';
 import { api } from '../lib/api';
@@ -6,12 +7,12 @@ import { useAuth, useConfig } from '../lib/contexto';
 import { fechaHora } from '../lib/formato';
 
 export default function Ajustes() {
-  const [pestana, setPestana] = useState<'negocio' | 'usuarios' | 'auditoria'>('negocio');
+  const [pestana, setPestana] = useState<'negocio' | 'usuarios' | 'celulares' | 'auditoria'>('negocio');
   return (
     <div className="mx-auto max-w-5xl">
       <Titulo>Ajustes</Titulo>
-      <Opciones valor={pestana} alCambiar={setPestana} opciones={[{ valor: 'negocio', texto: 'Mi negocio' }, { valor: 'usuarios', texto: 'Usuarios' }, { valor: 'auditoria', texto: 'Quién hizo qué' }]} />
-      <div className="mt-5">{pestana === 'negocio' ? <Negocio /> : pestana === 'usuarios' ? <Usuarios /> : <Auditoria />}</div>
+      <Opciones valor={pestana} alCambiar={setPestana} opciones={[{ valor: 'negocio', texto: 'Mi negocio' }, { valor: 'usuarios', texto: 'Usuarios' }, { valor: 'celulares', texto: 'Celulares y tablets' }, { valor: 'auditoria', texto: 'Quién hizo qué' }]} />
+      <div className="mt-5">{pestana === 'negocio' ? <Negocio /> : pestana === 'usuarios' ? <Usuarios /> : pestana === 'celulares' ? <Celulares /> : <Auditoria />}</div>
     </div>
   );
 }
@@ -156,5 +157,57 @@ function Auditoria() {
       )}
       {r.datos && <Paginador pagina={pagina} total={r.datos.total} limite={25} alCambiar={setPagina} />}
     </>
+  );
+}
+
+// ---------------------------------------------------------------- Conectar celulares y tablets
+function Qr({ texto }: { texto: string }) {
+  const [src, setSrc] = useState('');
+  useEffect(() => { QRCode.toDataURL(texto, { width: 320, margin: 1, errorCorrectionLevel: 'M', color: { dark: '#1C2240', light: '#FFFFFF' } }).then(setSrc).catch(() => setSrc('')); }, [texto]);
+  return src ? <img src={src} alt={`Código QR para abrir ${texto}`} className="h-64 w-64 rounded-2xl border-3 border-linea bg-papel p-2" /> : <div className="h-64 w-64" />;
+}
+
+function Celulares() {
+  const r = useDatos<{ puerto: number; direcciones: { adaptador: string; url: string }[] }>(() => api('/sistema/conexion'), []);
+  const desdeRed = !['localhost', '127.0.0.1'].includes(window.location.hostname);
+  if (r.cargando && !r.datos) return <Cargando />;
+  const direcciones = r.datos?.direcciones ?? [];
+  const principal = desdeRed ? window.location.origin : direcciones[0]?.url;
+  const pasos = [
+    { icono: Wifi, titulo: 'Conéctalo al mismo Wi-Fi', texto: 'El celular o la tablet debe estar en el Wi-Fi de la bodega. No necesita internet: basta con que el router esté prendido.' },
+    { icono: Smartphone, titulo: 'Escanea el código con la cámara', texto: 'Abre la cámara del celular, apunta al código y toca el enlace que aparece. O escribe la dirección en Chrome.' },
+    { icono: KeyRound, titulo: 'Entra con tu usuario', texto: 'Cada persona con su propio usuario. El dueño puede tener la sesión abierta en la computadora y en su celular a la vez.' },
+    { icono: MonitorSmartphone, titulo: 'Déjalo como una app', texto: 'Android (Chrome): menú ⋮ → "Agregar a pantalla principal". iPhone (Safari): botón Compartir → "Agregar a inicio". Aparece el ícono de Bodegas Pro.' },
+  ];
+  return (
+    <div className="grid gap-5 lg:grid-cols-[auto_1fr]">
+      <section className="flex flex-col items-center rounded-3xl border-3 border-linea bg-papel p-5 text-center">
+        {principal ? (
+          <>
+            <Qr texto={principal} />
+            <p className="mt-3 text-lg text-suave">o escribe en el navegador:</p>
+            <p className="num font-display text-2xl font-semibold">{principal.replace('http://', '')}</p>
+            {direcciones.length > 1 && !desdeRed && (
+              <p className="mt-3 max-w-xs text-suave">Si no abre, prueba: {direcciones.slice(1).map((d) => d.url.replace('http://', '')).join(', ')}</p>
+            )}
+          </>
+        ) : (
+          <p className="max-w-xs text-xl">Esta computadora no está conectada a ninguna red Wi-Fi o cable. Conéctala al router de la bodega y vuelve a abrir esta pestaña.</p>
+        )}
+      </section>
+      <section className="space-y-3">
+        {pasos.map((p, i) => (
+          <div key={i} className="flex gap-4 rounded-3xl border-3 border-transparent bg-papel p-4 shadow-[0_3px_0_#D3DDF0]">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-cielo text-white"><p.icono size={30} strokeWidth={2.4} /></span>
+            <div><p className="font-display text-xl font-semibold">{i + 1}. {p.titulo}</p><p className="text-lg text-suave">{p.texto}</p></div>
+          </div>
+        ))}
+        <div className="rounded-3xl border-3 border-fiado bg-fiado-claro p-4 text-lg text-fiado-texto">
+          <b>Ten en cuenta:</b> la computadora debe estar prendida para que los celulares funcionen. En el celular no se puede escanear con su cámara
+          (el navegador lo bloquea sin conexión segura): para escanear usa un lector de códigos Bluetooth. Si no conecta, revisa que el Wi-Fi de la
+          computadora esté como <b>red privada</b> en Windows.
+        </div>
+      </section>
+    </div>
   );
 }

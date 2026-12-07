@@ -100,7 +100,7 @@ function Dato({ titulo, valor, detalle, color, icono: Icono }: { titulo: string;
     <div className={`relative overflow-hidden rounded-3xl p-5 ${color}`}>
       <Icono aria-hidden="true" size={84} strokeWidth={1.8} className="absolute -bottom-3 -right-3 opacity-25" />
       <p className="text-lg font-bold opacity-90">{titulo}</p>
-      <p className="num font-display text-4xl font-bold">{valor}</p>
+      <p className="num whitespace-nowrap font-display text-3xl font-bold sm:text-4xl">{valor}</p>
       <p className="opacity-90">{detalle}</p>
     </div>
   );

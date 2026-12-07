@@ -58,10 +58,11 @@ export class UsuariosService {
     if (dto.activo !== undefined) data.activo = dto.activo;
     if (dto.password) {
       data.passwordHash = await bcrypt.hash(dto.password, Number(process.env.BCRYPT_ROUNDS ?? 10));
-      data.refreshTokenHash = null; // cierra sus sesiones
     }
     return this.prisma.tx(async (tx) => {
       const u = await tx.usuario.update({ where: { id }, data, select: SIN_SECRETOS });
+      // Nueva clave o usuario desactivado: se cierran sus sesiones en TODOS los dispositivos
+      if (dto.password || dto.activo === false) await tx.sesionUsuario.deleteMany({ where: { usuarioId: id } });
       await auditar(tx, {
         usuarioId: adminId,
         accion: 'USUARIO_MODIFICADO',

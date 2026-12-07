@@ -34,7 +34,8 @@ Todas las rutas empiezan con `/api` y necesitan `Authorization: Bearer <accessTo
 | Área | Ruta | Rol |
 |---|---|---|
 | Sesión | `POST /auth/login`, `POST /auth/refresh` | Pública |
-| | `POST /auth/logout`, `GET /auth/yo` | Todos |
+| | `POST /auth/logout` (cierra solo la sesión de ese dispositivo), `GET /auth/yo` | Todos |
+| Sistema | `GET /sistema/conexion` (direcciones de la red local para conectar celulares) | Todos |
 | Configuración | `GET /configuracion/publica` (nombre de la bodega para el ingreso) | Pública |
 | | `GET /configuracion` · `PATCH /configuracion` | Todos · Admin |
 | Usuarios | `GET /usuarios`, `POST /usuarios`, `PATCH /usuarios/:id` | Admin |
@@ -81,7 +82,7 @@ Códigos usados: `400` datos inválidos, `401` sin sesión, `403` sin permiso, `
 
 ## Modelo de datos
 
-23 tablas en [`apps/api/prisma/schema.prisma`](../apps/api/prisma/schema.prisma). Las más importantes:
+24 tablas en [`apps/api/prisma/schema.prisma`](../apps/api/prisma/schema.prisma). Las más importantes:
 
 | Tabla | Qué guarda |
 |---|---|
@@ -94,6 +95,7 @@ Códigos usados: `400` datos inválidos, `401` sin sesión, `403` sin permiso, `
 | `clientes`, `movimientos_credito`, `abonos_fiado`, `abono_aplicaciones` | Fiado: deuda, cargos, abonos y a qué venta se aplicó cada abono. |
 | `kardex` | Cada movimiento de inventario con el stock resultante. |
 | `auditoria` | Quién hizo qué y cuándo: precios, anulaciones, bajas, cajas, abonos, compras, usuarios. |
+| `sesiones` | Una fila por dispositivo con sesión abierta. El refresh token rota en cada uso; reusar uno viejo cierra esa sesión. Cambiar la contraseña o desactivar al usuario cierra todas. |
 
 ## Cómo se evita vender lo que no hay
 
@@ -150,7 +152,26 @@ cuyo código o nombre ya existe, y respeta los códigos que el dueño haya cambi
 
 ```
 npm run test:preparar-bd --prefix apps/api   # una vez: crea las tablas en la base de pruebas
-npm test                                     # 56 pruebas
+npm test                                     # 60 pruebas
 ```
 
 Las pruebas **vacían** la base que usan, por eso se niegan a correr si el nombre de `TEST_DATABASE_URL` no contiene "test".
+
+## En la computadora de la bodega
+
+El instalador de Windows ([`instalador/bodegas.ps1`](../instalador/bodegas.ps1)) deja:
+
+| Pieza | Cómo |
+|---|---|
+| Base de datos | PostgreSQL 16 nativo (instalado con `winget`), base `bodegas_pro` con un usuario propio **sin** permisos de superusuario y orden alfabético en español (ICU `es-PE`). |
+| Arranque | Tarea programada **al iniciar Windows** como SYSTEM, sin límite de tiempo ni de batería, que ejecuta [`scripts/supervisor.js`](../apps/api/scripts/supervisor.js). |
+| Supervisor | Inicia `dist/main.js`, lo reinicia si se cae (espera creciente de 2 a 30 s), cierra procesos huérfanos de una ejecución anterior y guarda todo en `registros/sistema-AAAA-MM.log`. |
+| Respaldos | Tarea diaria (13:00 y 21:30, o al prender la PC si estaba apagada) con [`scripts/respaldo.js`](../apps/api/scripts/respaldo.js): `pg_dump -Fc`, verificación con `pg_restore -l`, copia extra opcional y retención de 30 días (mínimo 7 copias). |
+| Restaurar | [`scripts/restaurar.js`](../apps/api/scripts/restaurar.js): respalda el estado actual y restaura en una sola transacción (`--single-transaction --exit-on-error`). |
+| Red | Regla de Firewall de entrada para el puerto del sistema en redes privadas y de dominio. |
+| Secretos | `apps/api/.env` y `datos-instalacion.txt` solo legibles por Administradores y SYSTEM. |
+
+Las piezas en Node (supervisor, respaldo y restauración) se probaron en Linux con PostgreSQL 16 y un usuario sin
+superpoderes: caída y reinicio, proceso huérfano, respaldo, restauración y que las reglas sigan activas después.
+El script de PowerShell se revisó con el analizador de PowerShell (sintaxis y compatibilidad con Windows PowerShell 5.1),
+pero **todavía no se ha ejecutado en un Windows real**.

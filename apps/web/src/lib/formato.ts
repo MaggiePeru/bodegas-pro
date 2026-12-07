@@ -1,6 +1,7 @@
 /** El servidor envía dinero y cantidades como texto ("12.9") para no perder precisión. */
 export const num = (v: string | number | null | undefined) => Number(v ?? 0);
-export const soles = (v: string | number | null | undefined) => `S/ ${num(v).toFixed(2)}`;
+/** Con espacio que no se corta: "S/" y el número nunca quedan en líneas distintas. */
+export const soles = (v: string | number | null | undefined) => `S/\u00A0${num(v).toFixed(2)}`;
 export const aCent = (v: string | number | null | undefined) => Math.round(num(v) * 100);
 export const deCent = (c: number) => c / 100;
 

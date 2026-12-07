@@ -135,11 +135,12 @@ model Usuario {
   passwordHash     String // BCrypt
   rol              Rol       @default(VENDEDOR)
   activo           Boolean   @default(true)
-  refreshTokenHash String? // Hash del refresh token vigente (rotacion)
+  refreshTokenHash String? // OBSOLETO desde v1.2 (ahora hay una fila por dispositivo en `sesiones`). Se conserva para no borrar la columna.
   ultimoLogin      DateTime?
   creadoEn         DateTime  @default(now())
   actualizadoEn    DateTime  @updatedAt
 
+  sesiones           SesionUsuario[]
   cajas              Caja[]
   ventas             Venta[]              @relation("VentaVendedor")
   ventasAnuladas     Venta[]              @relation("VentaAnuladaPor")
@@ -153,6 +154,22 @@ model Usuario {
   auditorias         Auditoria[]
 
   @@map("usuarios")
+}
+
+/// Una sesión por dispositivo (PC del mostrador, celular del dueño, tablet...).
+/// El refresh token rota en cada uso; cerrar sesión en un equipo no cierra los demás.
+model SesionUsuario {
+  id         String   @id // jti del refresh token
+  usuarioId  String
+  usuario    Usuario  @relation(fields: [usuarioId], references: [id])
+  tokenHash  String // SHA-256 del refresh token vigente de este dispositivo
+  dispositivo String?
+  creadoEn   DateTime @default(now())
+  ultimoUso  DateTime @default(now())
+  expiraEn   DateTime
+
+  @@index([usuarioId])
+  @@map("sesiones")
 }
 
 // ============================================================================
