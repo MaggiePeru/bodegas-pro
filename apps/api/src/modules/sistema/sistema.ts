@@ -1,4 +1,6 @@
-import { Controller, Get, Module } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Module, Post } from '@nestjs/common';
+import { Roles, UsuarioActual } from '../../common/decorators';
+import { EmpezarDeCeroDto, EmpezarDeCeroService } from './empezar-de-cero';
 import { networkInterfaces } from 'os';
 
 /** Adaptadores virtuales que no sirven para conectar una tablet del local. */
@@ -22,6 +24,14 @@ export function direccionesLocales(puerto: number) {
 
 @Controller('sistema')
 export class SistemaController {
+  constructor(private readonly cero: EmpezarDeCeroService) {}
+
+  /** Borra ventas, cajas, fiados y movimientos (con copia de seguridad antes). Solo el dueño, con su contraseña. */
+  @Roles('ADMIN') @Post('empezar-de-cero') @HttpCode(200)
+  empezarDeCero(@Body() dto: EmpezarDeCeroDto, @UsuarioActual() u: UsuarioActual, @Headers('x-modo') modo?: string) {
+    return this.cero.ejecutar(dto, u, String(modo ?? '').toLowerCase() === 'practica');
+  }
+
   /** Direcciones para abrir el sistema desde un celular o tablet conectado al mismo Wi-Fi. */
   @Get('conexion')
   conexion() {
@@ -30,5 +40,5 @@ export class SistemaController {
   }
 }
 
-@Module({ controllers: [SistemaController] })
+@Module({ controllers: [SistemaController], providers: [EmpezarDeCeroService] })
 export class SistemaModule {}

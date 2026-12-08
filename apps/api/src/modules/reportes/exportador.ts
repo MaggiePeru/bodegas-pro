@@ -1,5 +1,6 @@
 import * as ExcelJS from 'exceljs';
 import PDFDocument = require('pdfkit');
+import { enPractica } from '../../common/modo';
 
 export type TipoColumna = 'texto' | 'moneda' | 'numero' | 'porcentaje';
 export interface Columna { clave: string; titulo: string; tipo: TipoColumna }
@@ -17,7 +18,7 @@ export async function aExcel(r: Reporte): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Bodegas Pro';
   const ws = wb.addWorksheet(r.titulo.slice(0, 30));
-  ws.addRow([r.titulo]).font = { bold: true, size: 14 };
+  ws.addRow([enPractica() ? `${r.titulo} (PRÁCTICA: datos de prueba)` : r.titulo]).font = { bold: true, size: 14 };
   if (r.subtitulo) ws.addRow([r.subtitulo]).font = { italic: true, color: { argb: 'FF666666' } };
   ws.addRow([]);
   const cab = ws.addRow(r.columnas.map((c) => c.titulo));
@@ -53,6 +54,7 @@ export function aPdf(r: Reporte): Promise<Buffer> {
   const ancho = doc.page.width - 72;
   const colW = ancho / r.columnas.length;
 
+  if (enPractica()) doc.font('Helvetica-Bold').fontSize(10).fillColor('#B45309').text('MODO PRÁCTICA: datos de prueba, no son de la bodega real.').fillColor('black');
   doc.font('Helvetica-Bold').fontSize(16).text(r.titulo);
   if (r.subtitulo) doc.font('Helvetica').fontSize(9).fillColor('#666666').text(r.subtitulo).fillColor('black');
   doc.moveDown();

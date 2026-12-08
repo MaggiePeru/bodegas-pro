@@ -122,6 +122,7 @@ enum AccionAuditoria {
   USUARIO_CREADO
   USUARIO_MODIFICADO
   CONFIG_CAMBIADA
+  DATOS_REINICIADOS // "Empezar de cero": se borraron ventas, cajas, fiados y movimientos
 }
 
 // ============================================================================

@@ -2,6 +2,7 @@ import { BarChart3, Home, LogOut, NotebookPen, Package, Receipt, Settings, Shopp
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth, useCaja, useConfig } from '../lib/contexto';
 import { TiraToldo } from './Kiosko';
+import { BarraPractica } from './Practica';
 
 /** Cada opción del menú con su propio color: se aprende por color, no solo por texto. */
 const MENU = [
@@ -17,7 +18,7 @@ const MENU = [
 ];
 
 export function Marco() {
-  const { usuario, esAdmin, salir } = useAuth();
+  const { usuario, esAdmin, salir, practica } = useAuth();
   const { caja } = useCaja();
   const { config } = useConfig();
   const items = MENU.filter((m) => !m.admin || esAdmin);
@@ -25,7 +26,7 @@ export function Marco() {
   return (
     <div className="flex h-full flex-col md:flex-row">
       {/* Menú siempre visible, en azul fuerte: a la izquierda en tablet/PC, abajo en celular */}
-      <nav aria-label="Menú principal" className="order-2 flex shrink-0 gap-1 overflow-x-auto bg-menu p-2 md:order-1 md:w-[124px] md:flex-col md:overflow-y-auto">
+      <nav aria-label="Menú principal" className={`order-2 flex shrink-0 gap-1 overflow-x-auto p-2 md:order-1 md:w-[124px] md:flex-col md:overflow-y-auto ${practica ? 'bg-tinta' : 'bg-menu'}`}>
         {items.map(({ a, texto, icono: Icono, color }) => (
           <NavLink key={a} to={a} end={a === '/'}
             className={({ isActive }) => `group flex min-h-[78px] min-w-[74px] flex-col items-center justify-center gap-1 rounded-2xl px-1 font-display text-[16px] font-semibold transition-colors ${isActive ? 'bg-sol text-tinta shadow-[0_4px_0_#C99A00]' : 'text-white hover:bg-menu-oscuro'}`}>
@@ -43,7 +44,7 @@ export function Marco() {
 
       <div className="order-1 flex min-h-0 flex-1 flex-col md:order-2">
         <header className="bg-papel">
-          <TiraToldo />
+          {practica ? <BarraPractica /> : <TiraToldo />}
           <div className="flex items-center justify-between gap-3 border-b-3 border-linea px-4 py-2">
             <div className="flex min-w-0 items-center gap-3">
               <span className="truncate font-display text-xl font-semibold sm:text-2xl">{config?.nombreNegocio ?? 'Bodegas Pro'}</span>

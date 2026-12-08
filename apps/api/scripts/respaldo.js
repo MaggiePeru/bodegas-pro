@@ -33,7 +33,7 @@ function respaldar(motivo = '') {
   const destino = path.join(CARPETA, nombre);
   const temporal = destino + '.parcial';
   const env = { ...process.env, PGPASSWORD: bd.clave };
-  const r = spawnSync(programaPg('pg_dump'), ['-h', bd.host, '-p', bd.port, '-U', bd.usuario, '-d', bd.base, '-Fc', '-Z', '6', '-f', temporal], { env, encoding: 'utf8', windowsHide: true });
+  const r = spawnSync(programaPg('pg_dump'), ['-h', bd.host, '-p', bd.port, '-U', bd.usuario, '-d', bd.base, '-Fc', '-Z', '6', '--exclude-schema=practica', '-f', temporal], { env, encoding: 'utf8', windowsHide: true });
   if (r.status !== 0) {
     try { fs.unlinkSync(temporal); } catch { /* */ }
     throw new Error(`pg_dump falló: ${(r.stderr || r.error?.message || '').trim()}`);

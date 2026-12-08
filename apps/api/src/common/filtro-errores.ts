@@ -22,10 +22,12 @@ export class FiltroErrores implements ExceptionFilter {
     let status = 500;
     let mensaje = 'Ocurrió un error inesperado. Intenta de nuevo.';
     let detalles: string[] | undefined;
+    let codigo: string | undefined;
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
       const r = exception.getResponse() as any;
+      if (typeof r?.codigo === 'string') codigo = r.codigo;
       if (typeof r === 'string') mensaje = r;
       else if (Array.isArray(r.message)) {
         mensaje = r.message[0];
@@ -57,6 +59,7 @@ export class FiltroErrores implements ExceptionFilter {
       error: TITULOS[status] ?? 'Error',
       mensaje,
       ...(detalles ? { detalles } : {}),
+      ...(codigo ? { codigo } : {}),
       ruta: req.url,
       fecha: new Date().toISOString(),
     });

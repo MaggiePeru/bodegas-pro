@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import * as bcrypt from 'bcryptjs';
 import { auditar } from '../../common/auditoria';
 import {
   bloquearCajaCompartida, bloquearCliente, bloquearLotesFefo, bloquearLotesPorId, bloquearProductos,
@@ -195,22 +196,49 @@ export class VentasService {
   }
 
   // ====================== ANULACIÓN (solo ADMIN) ======================
-  async anular(ventaId: string, dto: AnularVentaDto, admin: UsuarioActual) {
+  /** Fallos de contraseña al autorizar anulaciones: 5 seguidos => 5 minutos de espera. */
+  private fallosAutorizacion = { n: 0, hasta: 0 };
+
+  /** Quién autoriza la anulación: el propio administrador, o el administrador cuya contraseña escribió el vendedor. */
+  private async autorizador(actor: UsuarioActual, dto: AnularVentaDto) {
+    if (actor.rol === 'ADMIN') return { id: actor.id, nombre: actor.nombre };
+    if (!dto.autorizaUsuario || !dto.autorizaClave) {
+      throw new ForbiddenException('Para anular, el dueño debe escribir su usuario y contraseña.');
+    }
+    const f = this.fallosAutorizacion;
+    if (f.n >= 5 && f.hasta > Date.now()) throw new ForbiddenException('Demasiados intentos. Espera 5 minutos.');
+    const jefe = await this.prisma.real.usuario.findUnique({ where: { username: dto.autorizaUsuario.trim().toLowerCase() } });
+    const ok = !!jefe && jefe.activo && jefe.rol === 'ADMIN' && (await bcrypt.compare(dto.autorizaClave, jefe.passwordHash));
+    if (!ok || !jefe) {
+      this.fallosAutorizacion = { n: (f.hasta > Date.now() ? f.n : 0) + 1, hasta: Date.now() + 5 * 60000 };
+      throw new ForbiddenException('El usuario o la contraseña del dueño no son correctos.');
+    }
+    this.fallosAutorizacion = { n: 0, hasta: 0 };
+    return { id: jefe.id, nombre: jefe.nombre };
+  }
+
+  /**
+   * ANULAR una venta por error o emergencia: devuelve el stock a los mismos lotes, saca el dinero de la caja
+   * y borra la deuda si fue fiada. La venta NO desaparece: queda marcada ANULADA con motivo, quién y cuándo.
+   */
+  async anular(ventaId: string, dto: AnularVentaDto, actor: UsuarioActual) {
     const pre = await this.prisma.venta.findUnique({
       where: { id: ventaId },
       include: { pagos: true, detalles: { include: { consumos: true } }, caja: { select: { estado: true } } },
     });
     if (!pre) throw new NotFoundException('Venta no encontrada.');
     if (pre.estado === 'ANULADA') throw new ConflictException('Esta venta ya fue anulada.');
+    if (actor.rol !== 'ADMIN' && pre.vendedorId !== actor.id) throw new ForbiddenException('Solo puedes anular tus propias ventas. Pide al dueño que lo haga.');
+    const autoriza = await this.autorizador(actor, dto);
 
     return this.prisma.tx(async (tx) => {
       // Orden global: caja -> cliente -> venta -> producto -> lote
-      // El dinero se devuelve en la caja original si sigue abierta; si no, en la caja abierta del administrador.
+      // El dinero se devuelve en la caja original si sigue abierta; si no, en la caja abierta de quien anula.
       let cajaDestinoId: string | null = null;
       if (pre.pagos.length > 0) {
         if (pre.caja.estado === 'ABIERTA') cajaDestinoId = pre.cajaId;
         else {
-          const cajaAdmin = await tx.caja.findUnique({ where: { usuarioAbiertaId: admin.id } });
+          const cajaAdmin = await tx.caja.findUnique({ where: { usuarioAbiertaId: actor.id } });
           if (!cajaAdmin) throw new ConflictException('La caja de esa venta ya está cerrada. ABRE tu caja para devolver el dinero desde ahí.');
           cajaDestinoId = cajaAdmin.id;
         }
@@ -236,7 +264,7 @@ export class VentasService {
         await tx.movimientoKardex.create({
           data: {
             productoId: c.productoId, loteId: c.loteId, tipo: 'ANULACION_VENTA', cantidad: c.cantidad, stockResultante: nuevo,
-            costoUnitario: c.costoUnitario, usuarioId: admin.id, ventaId, nota: `Anulación: ${dto.motivo}`,
+            costoUnitario: c.costoUnitario, usuarioId: actor.id, ventaId, nota: `Anulación: ${dto.motivo}`,
           },
         });
       }
@@ -247,7 +275,7 @@ export class VentasService {
         await tx.movimientoCaja.createMany({
           data: pre.pagos.map((p) => ({
             cajaId: cajaDestinoId!, tipo: 'ANULACION_VENTA' as const, metodoPago: p.metodoPago, monto: p.monto.neg(), ventaId,
-            usuarioId: admin.id, descripcion: `Anulación venta ${pre.serie}-${String(pre.numero).padStart(8, '0')}`,
+            usuarioId: actor.id, descripcion: `Anulación venta ${pre.serie}-${String(pre.numero).padStart(8, '0')}`,
           })),
         });
       }
@@ -257,16 +285,19 @@ export class VentasService {
         const nueva = c.saldoDeuda.minus(pre.saldoPendiente);
         await tx.cliente.update({ where: { id: c.id }, data: { saldoDeuda: nueva } });
         await tx.movimientoCredito.create({
-          data: { clienteId: c.id, tipo: 'ANULACION_CARGO', monto: pre.saldoPendiente, saldoResultante: nueva, ventaId, usuarioId: admin.id },
+          data: { clienteId: c.id, tipo: 'ANULACION_CARGO', monto: pre.saldoPendiente, saldoResultante: nueva, ventaId, usuarioId: actor.id },
         });
       }
       const anulada = await tx.venta.update({
         where: { id: ventaId },
-        data: { estado: 'ANULADA', motivoAnulacion: dto.motivo.trim(), anuladaPorId: admin.id, fechaAnulacion: new Date(), saldoPendiente: 0 },
+        data: { estado: 'ANULADA', motivoAnulacion: dto.motivo.trim(), anuladaPorId: autoriza.id, fechaAnulacion: new Date(), saldoPendiente: 0 },
       });
       await auditar(tx, {
-        usuarioId: admin.id, accion: 'ANULACION_VENTA', entidad: 'Venta', entidadId: ventaId,
-        detalle: { comprobante: `${pre.serie}-${pre.numero}`, total: pre.total.toString(), motivo: dto.motivo.trim() },
+        usuarioId: autoriza.id, accion: 'ANULACION_VENTA', entidad: 'Venta', entidadId: ventaId,
+        detalle: {
+          comprobante: `${pre.serie}-${pre.numero}`, total: pre.total.toString(), motivo: dto.motivo.trim(),
+          ...(actor.id !== autoriza.id ? { pedidoPor: actor.nombre, autorizadoPor: autoriza.nombre } : {}),
+        },
       });
       return anulada;
     });

@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Header, Module, Param, ParseUUIDPipe, Post, Query, Res, StreamableFile } from '@nestjs/common';
-import { Roles, UsuarioActual } from '../../common/decorators';
+import { UsuarioActual } from '../../common/decorators';
 import { ComprobanteService } from './comprobante.service';
 import { AnularVentaDto, CrearVentaDto, FiltroVentasDto } from './ventas.dto';
 import { VentasService } from './ventas.service';
@@ -19,7 +19,8 @@ export class VentasController {
     return new StreamableFile(await this.comprobante.generarPdf(id, u));
   }
 
-  @Roles('ADMIN') @Post(':id/anular')
+  /** El dueño anula directo; un vendedor necesita la contraseña del dueño en ese momento. */
+  @Post(':id/anular')
   anular(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AnularVentaDto, @UsuarioActual() u: UsuarioActual) {
     return this.svc.anular(id, dto, u);
   }

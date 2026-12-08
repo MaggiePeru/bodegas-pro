@@ -32,6 +32,9 @@ export class CrearVentaDto {
 
 export class AnularVentaDto {
   @IsString() @IsNotEmpty() @MinLength(3) motivo: string;
+  /** Si anula un VENDEDOR: usuario y contraseña del dueño (o de otro administrador) que lo autoriza en ese momento. */
+  @IsOptional() @IsString() autorizaUsuario?: string;
+  @IsOptional() @IsString() autorizaClave?: string;
 }
 
 export class FiltroVentasDto extends PaginacionDto {

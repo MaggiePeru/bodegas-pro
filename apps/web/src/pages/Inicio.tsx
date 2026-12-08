@@ -1,13 +1,14 @@
 import { AlertTriangle, BellRing, CalendarClock, Coins, LucideIcon, NotebookPen, PackageX, ShoppingCart, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { TarjetaPractica } from '../components/Practica';
 import { Boton, Cargando, ErrorCarga, Opciones, useDatos } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth, useCaja, useConfig } from '../lib/contexto';
 import { cantidad, fechaSimple, soles } from '../lib/formato';
 
 export default function Inicio() {
-  const { usuario } = useAuth();
+  const { usuario, practica } = useAuth();
   const { caja } = useCaja();
   const { config } = useConfig();
   const [dias, setDias] = useState<number | null>(null);
@@ -91,6 +92,7 @@ export default function Inicio() {
         </section>
       </div>
       <Link to="/fiado" className="mt-6 inline-flex items-center gap-2 text-lg font-bold underline"><NotebookPen size={22} /> Ver quién debe</Link>
+      {!practica && <TarjetaPractica />}
     </div>
   );
 }

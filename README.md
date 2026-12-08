@@ -21,6 +21,7 @@ y en tablets o celulares conectados al mismo Wi-Fi, **sin necesidad de internet*
 - [Usarlo desde el celular o la tablet](#usarlo-desde-el-celular-o-la-tablet)
 - [Probarlo en tu computadora](#probarlo-en-tu-computadora)
 - [Cómo se usa](#cómo-se-usa)
+- [Practicar, anular y empezar de cero](#practicar-anular-y-empezar-de-cero)
 - [Antes de empezar a vender de verdad](#antes-de-empezar-a-vender-de-verdad)
 - [Si algo falla](#si-algo-falla)
 - [Para programadores](#para-programadores)
@@ -41,6 +42,9 @@ y en tablets o celulares conectados al mismo Wi-Fi, **sin necesidad de internet*
 | **Inventario** | Compras por lote con fecha de vencimiento. Siempre vende primero lo que vence antes y **bloquea lo vencido**. Bajas por rotura o vencimiento. |
 | **Avisos al entrar** | Lo que se está acabando (y cuántos días alcanza) y lo que vence en 7, 15 o 30 días. |
 | **Reportes** | Lo que más se vende, lo que más ganancia deja, productos importantes (ABC), ventas por hora, mermas y quién debe. En Excel y PDF. |
+| **Modo práctica** | Botón **PRACTICAR**: empleados nuevos y clientes prueban todo (vender, cobrar, fiar, cerrar caja) en una copia de la bodega. **Nada queda registrado** en las ventas reales. |
+| **Anular por error** | Justo después de cobrar o desde Ventas. El vendedor necesita la contraseña del dueño en ese momento; el dinero y el stock vuelven solos. |
+| **Empezar de cero** | Después de la demostración: borra ventas, cajas y fiados de prueba y deja productos y usuarios. Con copia de seguridad antes. |
 | **Seguridad** | Dos roles (Administrador y Vendedor). El vendedor no ve costos ni ganancias. Todo cambio importante queda registrado: quién, qué y cuándo. |
 | **Catálogo inicial** | 213 productos peruanos de 210 marcas en 8 categorías, listos para vender. |
 
@@ -132,7 +136,7 @@ Al terminar se abre solo el navegador en **http://localhost:3000**.
 
 | Usuario | Contraseña | Puede |
 |---|---|---|
-| `admin` | `Admin#2026` | Todo: precios, compras, reportes, anular ventas, usuarios |
+| `admin` | `Admin#2026` | Todo: precios, compras, reportes, anular ventas, usuarios, empezar de cero |
 | `vendedor` | `Vende#2026` | Vender, abrir y cerrar su caja, fiar y cobrar el fiado |
 
 ### Prueba rápida (2 minutos)
@@ -191,11 +195,55 @@ de **.95 a .99 sube** al sol siguiente (S/ 10.97 → S/ 11.00) y **el resto baja
 
 ---
 
+## Practicar, anular y empezar de cero
+
+<p align="center">
+  <img src="docs/capturas/16-modo-practica.png" alt="Modo práctica con la franja de aviso" width="49%">
+  <img src="docs/capturas/17-anular-vendedor.png" alt="Anulación con la contraseña del dueño" width="49%">
+</p>
+
+### Modo práctica (para aprender o hacer demostraciones)
+
+- En la pantalla de ingreso: escribe usuario y contraseña y toca **PRACTICAR** en vez de INGRESAR.
+  También desde **Inicio → Modo práctica**.
+- Arriba aparece una franja oscura con **MODO PRÁCTICA**: todo lo que se haga ahí (abrir caja, vender, fiar, anular,
+  cerrar caja, reportes) ocurre en **una copia** de la bodega. Las ventas, la caja y el stock reales **no cambian**.
+- La copia tiene los mismos productos y precios; los que no tienen stock reciben 50 unidades (o 20 kg) de práctica.
+  Los tickets de práctica dicen **\*\*\* PRÁCTICA \*\*\***.
+- **Empezar práctica de cero** borra lo practicado; **Salir de práctica** vuelve a la bodega real.
+- Ideal para enseñarle el sistema a un cliente y que lo pruebe él mismo, sin tener que borrar nada después.
+
+### Anular una venta por error o emergencia
+
+- **Recién cobrada:** en la ventana del vuelto, **"Me equivoqué: anular esta venta"**.
+- **De antes:** en **Ventas**, toca la venta → **ANULAR VENTA**.
+- Elige el motivo (*Me equivoqué de producto*, *Cobré de más*...). El **dueño** anula directo; un **vendedor** necesita
+  que el dueño escriba ahí mismo su usuario y contraseña, para que nadie anule a escondidas.
+- El dinero sale de la caja (o se borra la deuda si fue fiado) y los productos vuelven al stock. La venta no desaparece:
+  queda marcada **ANULADA**, con quién la pidió y quién la autorizó, en **Ajustes → Quién hizo qué**.
+
+### Empezar de cero (después de la demostración)
+
+En **Ajustes → Práctica y empezar de cero**, solo el dueño. Borra ventas, cajas, fiados, compras, bajas y el registro de
+movimientos; conserva productos, precios, usuarios y datos del negocio. Pregunta si el stock queda **en cero** (para
+contarlo y cargarlo con Compras) o se **mantiene** como stock inicial, y si se borran los clientes de fiado. Pide
+escribir **EMPEZAR DE CERO** y la contraseña, y saca una **copia de seguridad antes**: si fue un error, se recupera con
+`RESTAURAR-RESPALDO.bat`. Los tickets vuelven a empezar en el número 1.
+
+<p align="center"><img src="docs/capturas/18-empezar-de-cero.png" alt="Ventana Empezar de cero" width="60%"></p>
+
+> Por qué no se puede borrar "un mes de ventas": cada venta está unida a la caja de ese día, a las deudas y al stock,
+> y la ley pide conservar los registros que sustentan las operaciones (Código Tributario, art. 87). El sistema guarda
+> todo sin límite de días y ocupa poco: unos 200 MB por año en una bodega muy movida.
+
+---
+
 ## Antes de empezar a vender de verdad
 
 El instalador de la bodega ya se encarga de las contraseñas, de empezar sin stock de ejemplo y de las copias de
 seguridad. Lo que queda por hacer con el dueño:
 
+0. Si hiciste pruebas fuera del modo práctica: **Ajustes → Práctica y empezar de cero → EMPEZAR DE CERO**.
 1. **Datos de la bodega** (RUC, dirección, teléfono) en **Ajustes → Mi negocio**. Salen en el ticket.
 2. **Inventario inicial:** cuenta la mercadería y regístrala con **Compras** (cantidad, costo y vencimiento).
 3. **Un usuario para cada persona** que atiende, en **Ajustes → Usuarios**.
@@ -250,7 +298,7 @@ bodegas-pro/
 │   │   │   │                        clientes, alertas, reportes, auditoria, configuracion, sistema
 │   │   │   └── seed/                Datos iniciales e importación del catálogo
 │   │   ├── scripts/                 supervisor.js, respaldo.js, restaurar.js (producción)
-│   │   └── test/                    60 pruebas (incluye concurrencia)
+│   │   └── test/                    68 pruebas (incluye concurrencia y modo práctica)
 │   └── web/                     Interfaz React
 │       └── src/
 │           ├── components/          Botones, teclado numérico, kiosko, escáner
@@ -272,7 +320,7 @@ bodegas-pro/
 | `npm run dev` | Modo desarrollo: API en `:3000` e interfaz en `:5173`, con recarga en vivo |
 | `npm run compilar` | Compila la interfaz y la API |
 | `npm run iniciar` | Producción: todo en http://localhost:3000 |
-| `npm test` | Ejecuta las 60 pruebas del servidor (antes, una vez: `npm run test:preparar-bd --prefix apps/api`) |
+| `npm test` | Ejecuta las 68 pruebas del servidor (antes, una vez: `npm run test:preparar-bd --prefix apps/api`) |
 
 ### Lo que lo hace confiable
 

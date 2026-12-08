@@ -1,8 +1,9 @@
 import { Ban, Printer } from 'lucide-react';
 import { useState } from 'react';
+import { FormAnular } from '../components/Anular';
 import { Boton, Cargando, ErrorCarga, Modal, Paginador, Titulo, useAviso, useDatos, Vacio } from '../components/ui';
 import { abrirPdf, api } from '../lib/api';
-import { useAuth, useCaja } from '../lib/contexto';
+import { useAuth } from '../lib/contexto';
 import { cantidad, comprobante, fechaHora, hora, hoyYmd, METODOS, Metodo, soles } from '../lib/formato';
 
 export default function Ventas() {
@@ -55,22 +56,9 @@ const Etiqueta = ({ clase, children }: { clase: string; children: React.ReactNod
 
 function DetalleVenta({ id, alCerrar, alAnular }: { id: string; alCerrar: () => void; alAnular: () => void }) {
   const { esAdmin } = useAuth();
-  const { recargarCaja } = useCaja();
-  const aviso = useAviso();
   const venta = useDatos(() => api(`/ventas/${id}`), [id]);
   const [anulando, setAnulando] = useState(false);
-  const [motivo, setMotivo] = useState('');
-  const [cargando, setCargando] = useState(false);
   const v = venta.datos;
-
-  const anular = async () => {
-    setCargando(true);
-    try {
-      await api(`/ventas/${id}/anular`, { method: 'POST', body: { motivo } });
-      aviso('Venta anulada. El dinero y la mercadería se devolvieron.', 'exito');
-      recargarCaja(); alAnular();
-    } catch (e: any) { aviso(e.message, 'error'); } finally { setCargando(false); }
-  };
 
   return (
     <Modal titulo={v ? `${v.tipoComprobante === 'BOLETA' ? 'Boleta' : 'Ticket'} ${comprobante(v.serie, v.numero)}` : 'Venta'} alCerrar={alCerrar}>
@@ -94,19 +82,10 @@ function DetalleVenta({ id, alCerrar, alAnular }: { id: string; alCerrar: () => 
             {v.esFiado && <F k="Quedó debiendo" v={soles(v.saldoPendiente)} />}
             {esAdmin && v.utilidad !== undefined && <F k="Ganancia" v={soles(v.utilidad)} />}
           </div>
-          {esAdmin && v.estado === 'COMPLETADA' && (
-            !anulando ? <Boton color="peligro" tamano="lg" icono={Ban} ancho className="mt-6" onClick={() => setAnulando(true)}>ANULAR VENTA</Boton> : (
-              <div className="mt-6 rounded-2xl border-3 border-peligro p-4">
-                <label className="block text-lg font-bold" htmlFor="motivo">¿Por qué se anula?</label>
-                <input id="motivo" value={motivo} onChange={(e) => setMotivo(e.target.value)} autoFocus placeholder="Ej: el cliente devolvió el producto"
-                  className="mt-2 w-full min-h-[60px] rounded-xl border-3 border-linea px-4 text-xl outline-none focus:border-peligro" />
-                <p className="mt-2 text-suave">Se devolverá el dinero de la caja y los productos volverán al stock.</p>
-                <div className="mt-3 grid grid-cols-2 gap-3">
-                  <Boton onClick={() => setAnulando(false)}>No anular</Boton>
-                  <Boton color="peligro" disabled={motivo.trim().length < 3} cargando={cargando} onClick={anular}>SÍ, ANULAR</Boton>
-                </div>
-              </div>
-            )
+          {v.estado === 'COMPLETADA' && (
+            !anulando
+              ? <Boton color="peligro" tamano="lg" icono={Ban} ancho className="mt-6" onClick={() => setAnulando(true)}>ANULAR VENTA</Boton>
+              : <div className="mt-6"><FormAnular ventaId={id} alAnular={alAnular} alCancelar={() => setAnulando(false)} /></div>
           )}
         </>
       )}

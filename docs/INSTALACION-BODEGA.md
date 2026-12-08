@@ -72,7 +72,8 @@ Al terminar se abre Bodegas Pro solo. Revisa con el dueño:
 
 - [ ] Entra con `admin` y su contraseña.
 - [ ] **Ajustes → Mi negocio**: completa RUC, dirección y teléfono.
-- [ ] **Vender → ABRIR CAJA** y haz una venta de prueba. Imprime el ticket.
+- [ ] Sal y vuelve a entrar con **PRACTICAR**: abre caja, haz una venta de prueba e imprime el ticket (debe decir
+      *PRÁCTICA*). Así la prueba no queda en las ventas reales.
 - [ ] **Ajustes → Celulares y tablets**: escanea el código QR con un celular y entra.
 - [ ] **Reinicia la computadora**: Bodegas Pro debe abrirse solo después de iniciar sesión.
 - [ ] Anota la carpeta de respaldos: `C:\BodegasPro\respaldos`.
@@ -147,6 +148,17 @@ Todo está en `C:\BodegasPro\instalador`. Cada archivo pide permiso de administr
 
 ---
 
+## Demostraciones a posibles clientes
+
+Lleva una laptop con Bodegas Pro instalado (respondiendo **S** a *"¿Es solo una prueba con stock de ejemplo?"*) y usa
+siempre **PRACTICAR**: el cliente vende, cobra con Yape, fía y cierra caja él mismo. Entre una visita y otra, toca
+**Empezar práctica de cero** en la franja de arriba y queda como nueva.
+
+Cuando un cliente compra, en **su** computadora haz la instalación normal (respuesta **N** a la prueba). Si por error
+vendieron fuera de la práctica, **Ajustes → Práctica y empezar de cero** lo deja limpio (con copia de seguridad antes).
+
+---
+
 ## Antes del primer día de ventas
 
 1. **Inventario inicial:** cuenta la mercadería y regístrala en **Compras**, con cantidad, costo y vencimiento.
@@ -155,7 +167,9 @@ Todo está en `C:\BodegasPro\instalador`. Cada archivo pide permiso de administr
    **ES UN PRODUCTO QUE YA TENGO** y búscalo. Se puede ir haciendo durante la primera semana.
 3. **Clientes de fiado:** regístralos con su límite. Las deudas que ya tenían se siguen llevando en el cuaderno
    hasta que las paguen: el sistema todavía no tiene una opción para cargar deudas antiguas.
-4. **Capacitación de 30 minutos** con quien atiende: una venta, un fiado y un cierre de caja.
+4. **Capacitación de 30 minutos** con quien atiende, en **modo práctica** (botón PRACTICAR al ingresar): una venta,
+   un fiado, una anulación y un cierre de caja. Nada de eso cuenta. Al terminar, **Empezar práctica de cero**.
+   Si alguna prueba se hizo fuera de la práctica: **Ajustes → Práctica y empezar de cero → EMPEZAR DE CERO**.
 5. **Dos semanas de marcha blanca:** se sigue anotando en el cuaderno y se compara la caja cada noche.
 
 ### Sobre SUNAT

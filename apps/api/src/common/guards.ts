@@ -28,7 +28,7 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Tu sesión venció. Vuelve a ingresar.');
     }
     // Si desactivan al usuario, pierde acceso al instante (no esperamos a que venza el token).
-    const u = await this.prisma.usuario.findUnique({
+    const u = await this.prisma.real.usuario.findUnique({ // siempre el usuario REAL (también en práctica)
       where: { id: payload.sub },
       select: { id: true, nombre: true, username: true, rol: true, activo: true },
     });

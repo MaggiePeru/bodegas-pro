@@ -4,11 +4,13 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { existsSync } from 'fs';
 import { join } from 'path';
 import { AppModule } from './app.module';
+import { middlewareModo } from './common/modo';
 import { crearValidationPipe } from './common/validacion';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   app.enableCors({ origin: process.env.CORS_ORIGIN?.split(',') ?? true });
+  app.use(middlewareModo); // modo práctica: X-Modo: practica => datos de práctica
   app.useGlobalPipes(crearValidationPipe());
   app.setGlobalPrefix('api');
 

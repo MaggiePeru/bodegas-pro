@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import * as bcrypt from 'bcryptjs';
 import request = require('supertest');
 import { AppModule } from '../src/app.module';
+import { middlewareModo } from '../src/common/modo';
 import { crearValidationPipe } from '../src/common/validacion';
 import { hoyLimaYmd } from '../src/common/fechas';
 import { D } from '../src/common/money';
@@ -14,6 +15,7 @@ export interface Ctx { app: INestApplication; prisma: PrismaService; http: () =>
 export async function crearApp(): Promise<Ctx> {
   const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
   const app = mod.createNestApplication();
+  app.use(middlewareModo);
   app.useGlobalPipes(crearValidationPipe());
   await app.init();
   return { app, prisma: app.get(PrismaService), http: () => request(app.getHttpServer()) };

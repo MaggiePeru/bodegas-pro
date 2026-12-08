@@ -3,6 +3,7 @@ import PDFDocument = require('pdfkit');
 import { UsuarioActual } from '../../common/decorators';
 import { r2 } from '../../common/money';
 import { PrismaService } from '../../prisma/prisma.service';
+import { enPractica } from '../../common/modo';
 
 const MM = 2.8346; // puntos por milímetro
 const ANCHO = 80 * MM; // ticketera térmica de 80 mm
@@ -25,7 +26,8 @@ export class ComprobanteService {
     const cfg = await this.prisma.configuracion.findUniqueOrThrow({ where: { id: 1 } });
 
     const esBoleta = v.tipoComprobante === 'BOLETA';
-    const alto = 330 + v.detalles.length * 34 + v.pagos.length * 12 + (esBoleta ? 70 : 0) + (v.esFiado ? 40 : 0) + (v.estado === 'ANULADA' ? 30 : 0);
+    const practica = enPractica();
+    const alto = (practica ? 40 : 0) + 330 + v.detalles.length * 34 + v.pagos.length * 12 + (esBoleta ? 70 : 0) + (v.esFiado ? 40 : 0) + (v.estado === 'ANULADA' ? 30 : 0);
     const doc = new PDFDocument({ size: [ANCHO, alto], margin: MARGEN, info: { Title: `${v.serie}-${num(v.numero)}` } });
     const trozos: Buffer[] = [];
     doc.on('data', (c: Buffer) => trozos.push(c));
@@ -39,6 +41,10 @@ export class ComprobanteService {
       doc.font('Helvetica');
     };
 
+    if (practica) {
+      doc.font('Helvetica-Bold').fontSize(10).text('*** PRÁCTICA ***', { align: 'center' });
+      doc.font('Helvetica').fontSize(7).text('Sin valor. No es una venta real.', { align: 'center' }).moveDown(0.4);
+    }
     doc.font('Helvetica-Bold').fontSize(11).text(cfg.nombreNegocio, { align: 'center' });
     doc.font('Helvetica').fontSize(8);
     if (cfg.ruc) doc.text(`RUC: ${cfg.ruc}`, { align: 'center' });

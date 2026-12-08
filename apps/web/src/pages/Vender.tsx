@@ -1,6 +1,7 @@
-import { Banknote, Minus, NotebookPen, PartyPopper, Plus, Printer, Scale, ScanBarcode, Search, ShoppingCart, Trash2, UserPlus, X } from 'lucide-react';
+import { Ban, Banknote, Minus, NotebookPen, PartyPopper, Plus, Printer, Scale, ScanBarcode, Search, ShoppingCart, Trash2, UserPlus, X } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { BotonCamara, buscarPorCodigo, FichaProducto, ModalCodigoNuevo, useEscaneo } from '../components/Escaner';
+import { FormAnular } from '../components/Anular';
 import { Boton, Campo, Cargando, Modal, Opciones, TecladoNumerico, useAviso, useDatos, Visor } from '../components/ui';
 import { abrirPdf, api } from '../lib/api';
 import { estiloCategoria, IconoCategoria } from '../lib/categorias';
@@ -591,7 +592,15 @@ const CONFETI = ['#FFD23F', '#FF4F9A', '#2FB5F5', '#7CC627', '#8E5CF7', '#FF8A34
 
 function ModalExito({ venta, alCerrar }: { venta: any; alCerrar: () => void }) {
   const aviso = useAviso();
+  const [anulando, setAnulando] = useState(false);
   const vuelto = num(venta.vuelto);
+  if (anulando) {
+    return (
+      <Modal titulo={`Anular ${comprobante(venta.serie, venta.numero)}`} alCerrar={alCerrar} ancho="max-w-lg">
+        <FormAnular ventaId={venta.id} alAnular={alCerrar} alCancelar={() => setAnulando(false)} />
+      </Modal>
+    );
+  }
   return (
     <Modal titulo={venta.esFiado ? 'Fiado anotado' : 'Venta cobrada'} alCerrar={alCerrar} ancho="max-w-lg">
       <div className="relative">
@@ -623,6 +632,9 @@ function ModalExito({ venta, alCerrar }: { venta: any; alCerrar: () => void }) {
         <Boton color="cobrar" tamano="xl" icono={ShoppingCart} autoFocus onClick={alCerrar}>NUEVA VENTA</Boton>
       </div>
       <p className="mt-2 text-center text-suave">O escanea el primer producto del siguiente cliente.</p>
+      <button onClick={() => setAnulando(true)} className="mx-auto mt-3 flex min-h-[48px] items-center gap-2 rounded-xl px-3 font-semibold text-peligro underline-offset-4 hover:underline">
+        <Ban size={20} /> Me equivoqué: anular esta venta
+      </button>
     </Modal>
   );
 }

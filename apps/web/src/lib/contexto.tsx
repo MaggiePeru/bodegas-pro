@@ -1,30 +1,56 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
-import { api, sesion, Usuario } from './api';
+import { api, modo, sesion, Usuario } from './api';
 
 // ---------------------------------------------------------------- Sesión
-interface Auth { usuario: Usuario | null; esAdmin: boolean; entrar: (u: string, p: string) => Promise<void>; salir: () => void }
+interface Auth {
+  usuario: Usuario | null; esAdmin: boolean;
+  entrar: (u: string, p: string, opciones?: { practica?: boolean }) => Promise<void>; salir: () => void;
+  /** Modo práctica: nada de lo que se haga cuenta en la bodega real. */
+  practica: boolean; entrarPractica: () => Promise<void>; salirPractica: () => void; reiniciarPractica: () => Promise<void>;
+}
 const AuthCtx = createContext<Auth>(null as unknown as Auth);
 export const useAuth = () => useContext(AuthCtx);
 
 export function ProveedorAuth({ children }: { children: ReactNode }) {
   const [usuario, setUsuario] = useState<Usuario | null>(sesion.usuario());
+  const [practica, setPractica] = useState(modo.practica());
   useEffect(() => {
-    const fuera = () => setUsuario(null);
+    const fuera = () => { setUsuario(null); setPractica(false); };
     window.addEventListener('sesion-expirada', fuera);
     return () => window.removeEventListener('sesion-expirada', fuera);
   }, []);
-  const entrar = async (username: string, password: string) => {
+  const entrar = async (username: string, password: string, opciones: { practica?: boolean } = {}) => {
     const r = await api<{ accessToken: string; refreshToken: string; usuario: Usuario }>('/auth/login', { method: 'POST', body: { username, password } });
     sesion.guardar(r.accessToken, r.refreshToken, r.usuario);
+    if (opciones.practica) {
+      await api('/practica/entrar', { method: 'POST' });
+      modo.poner(true); setPractica(true);
+    }
     setUsuario(r.usuario);
+  };
+  // Al cambiar de modo se recarga la pantalla: así caja, avisos y listas se leen del lado correcto.
+  const entrarPractica = async () => {
+    await api('/practica/entrar', { method: 'POST' });
+    modo.poner(true);
+    window.location.assign('/');
+  };
+  const salirPractica = () => { modo.poner(false); window.location.assign('/'); };
+  const reiniciarPractica = async () => {
+    await api('/practica/reiniciar', { method: 'POST' });
+    window.location.assign('/');
   };
   const salir = () => {
     // Cierra solo la sesión de ESTE dispositivo; las de otros equipos siguen abiertas
     api('/auth/logout', { method: 'POST', body: { refreshToken: sesion.refreshToken() ?? undefined } }).catch(() => {});
-    sesion.borrar();
+    sesion.borrar(); // también sale del modo práctica
+    setPractica(false);
     setUsuario(null);
   };
-  return <AuthCtx.Provider value={{ usuario, esAdmin: usuario?.rol === 'ADMIN', entrar, salir }}>{children}</AuthCtx.Provider>;
+  return (
+    <AuthCtx.Provider value={{ usuario, esAdmin: usuario?.rol === 'ADMIN', entrar, salir, practica, entrarPractica, salirPractica, reiniciarPractica }}>
+      {children}
+    </AuthCtx.Provider>
+  );
 }
 
 // ---------------------------------------------------------------- Caja del usuario

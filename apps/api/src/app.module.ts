@@ -11,6 +11,7 @@ import { CatalogoModule } from './modules/catalogo/catalogo.module';
 import { ClientesModule } from './modules/clientes/clientes.controller';
 import { ConfiguracionModule } from './modules/configuracion/configuracion';
 import { InventarioModule } from './modules/inventario/inventario.module';
+import { PracticaModule } from './modules/practica/practica';
 import { ReportesModule } from './modules/reportes/reportes';
 import { SistemaModule } from './modules/sistema/sistema';
 import { UsuariosModule } from './modules/usuarios/usuarios.module';
@@ -21,7 +22,7 @@ import { SeedService } from './seed/seed.service';
 @Module({
   imports: [
     PrismaModule, AuthModule, UsuariosModule, CatalogoModule, InventarioModule, CajaModule, VentasModule,
-    ClientesModule, AlertasModule, ReportesModule, AuditoriaModule, ConfiguracionModule, SistemaModule,
+    ClientesModule, AlertasModule, ReportesModule, AuditoriaModule, ConfiguracionModule, SistemaModule, PracticaModule,
   ],
   providers: [
     SeedService,

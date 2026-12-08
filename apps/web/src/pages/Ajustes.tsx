@@ -1,18 +1,19 @@
 import { KeyRound, MonitorSmartphone, Save, Smartphone, UserCheck, UserPlus, UserX, Wifi } from 'lucide-react';
 import QRCode from 'qrcode';
 import { FormEvent, useEffect, useState } from 'react';
+import { PracticaYDatos } from '../components/EmpezarDeCero';
 import { Boton, Campo, Cargando, Modal, Opciones, Paginador, Titulo, useAviso, useDatos } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth, useConfig } from '../lib/contexto';
 import { fechaHora } from '../lib/formato';
 
 export default function Ajustes() {
-  const [pestana, setPestana] = useState<'negocio' | 'usuarios' | 'celulares' | 'auditoria'>('negocio');
+  const [pestana, setPestana] = useState<'negocio' | 'usuarios' | 'celulares' | 'auditoria' | 'practica'>('negocio');
   return (
     <div className="mx-auto max-w-5xl">
       <Titulo>Ajustes</Titulo>
-      <Opciones valor={pestana} alCambiar={setPestana} opciones={[{ valor: 'negocio', texto: 'Mi negocio' }, { valor: 'usuarios', texto: 'Usuarios' }, { valor: 'celulares', texto: 'Celulares y tablets' }, { valor: 'auditoria', texto: 'Quién hizo qué' }]} />
-      <div className="mt-5">{pestana === 'negocio' ? <Negocio /> : pestana === 'usuarios' ? <Usuarios /> : pestana === 'celulares' ? <Celulares /> : <Auditoria />}</div>
+      <Opciones valor={pestana} alCambiar={setPestana} opciones={[{ valor: 'negocio', texto: 'Mi negocio' }, { valor: 'usuarios', texto: 'Usuarios' }, { valor: 'celulares', texto: 'Celulares y tablets' }, { valor: 'auditoria', texto: 'Quién hizo qué' }, { valor: 'practica', texto: 'Práctica y empezar de cero' }]} />
+      <div className="mt-5">{pestana === 'negocio' ? <Negocio /> : pestana === 'usuarios' ? <Usuarios /> : pestana === 'celulares' ? <Celulares /> : pestana === 'practica' ? <PracticaYDatos /> : <Auditoria />}</div>
     </div>
   );
 }
@@ -125,6 +126,7 @@ const ACCIONES: Record<string, string> = {
   CAMBIO_PRECIO: 'Cambió un precio', ANULACION_VENTA: 'Anuló una venta', MERMA: 'Dio de baja mercadería', APERTURA_CAJA: 'Abrió caja',
   CIERRE_CAJA: 'Cerró caja', ABONO_FIADO: 'Recibió un pago de fiado', COMPRA: 'Registró una compra', PRODUCTO_CREADO: 'Creó un producto',
   PRODUCTO_DESACTIVADO: 'Activó o desactivó un producto', USUARIO_CREADO: 'Creó un usuario', USUARIO_MODIFICADO: 'Modificó un usuario', CONFIG_CAMBIADA: 'Cambió datos del negocio',
+  DATOS_REINICIADOS: 'Empezó de cero (borró ventas, cajas y movimientos)',
 };
 
 function Auditoria() {
@@ -133,7 +135,8 @@ function Auditoria() {
   const r = useDatos(() => api(`/auditoria?limite=25&pagina=${pagina}${accion ? `&accion=${accion}` : ''}`), [pagina, accion]);
   const resumen = (d: any) => {
     if (!d) return '';
-    if (d.motivo) return `Motivo: ${d.motivo}`;
+    if (d.motivo) return `Motivo: ${d.motivo}${d.pedidoPor ? ` · Lo pidió ${d.pedidoPor}, autorizó ${d.autorizadoPor}` : ''}`;
+    if (d.borrado) return `Se borraron ${d.borrado.ventas} ventas y ${d.borrado.cajas} cajas${d.copia ? ` · Copia: ${d.copia}` : ''}`;
     if (d.diferencia !== undefined) return `Esperado S/ ${d.esperado}, contado S/ ${d.contado}`;
     if (d.antes) return `Venta S/ ${d.antes.venta} a S/ ${d.despues.venta}`;
     if (d.detalle) return `${d.producto ?? ''}: ${d.detalle}`;

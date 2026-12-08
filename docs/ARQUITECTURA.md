@@ -21,8 +21,8 @@ todo funciona en `http://localhost:3000` sin internet. En desarrollo, Vite (`:51
 
 | Rol | Puede |
 |---|---|
-| `ADMIN` | Todo: productos y precios, compras, bajas, anular ventas, reportes, auditoría, usuarios, cerrar cualquier caja |
-| `VENDEDOR` | Vender, abrir y cerrar **su** caja, clientes y fiado (sin fijar límites de crédito), consultar productos y alertas |
+| `ADMIN` | Todo: productos y precios, compras, bajas, anular ventas, reportes, auditoría, usuarios, cerrar cualquier caja, empezar de cero |
+| `VENDEDOR` | Vender, abrir y cerrar **su** caja, clientes y fiado (sin fijar límites de crédito), consultar productos y alertas, anular sus ventas con la contraseña del dueño, modo práctica |
 
 El vendedor **no recibe** costos ni ganancias: el servidor los quita de las respuestas, no solo la interfaz.
 Si un administrador desactiva a un usuario, este pierde el acceso en su siguiente pedido, sin esperar a que venza su sesión.
@@ -47,7 +47,9 @@ Todas las rutas empiezan con `/api` y necesitan `Authorization: Bearer <accessTo
 | Caja | `POST /caja/abrir`, `GET /caja/actual`, `POST /caja/cerrar`, `GET /caja/historial`, `GET /caja/:id` | Todos (la propia) |
 | | `POST /caja/:id/cerrar` (cerrar la de otro) | Admin |
 | Ventas | `POST /ventas`, `GET /ventas`, `GET /ventas/:id`, `GET /ventas/:id/comprobante` (PDF 80 mm) | Todos (las propias) |
-| | `POST /ventas/:id/anular` (motivo obligatorio) | Admin |
+| | `POST /ventas/:id/anular` (motivo obligatorio; un vendedor envía además `autorizaUsuario` y `autorizaClave` de un administrador, y solo para sus propias ventas) | Todos |
+| Práctica | `GET /practica/estado`, `POST /practica/entrar`, `POST /practica/reiniciar` | Todos |
+| Sistema | `POST /sistema/empezar-de-cero` (`clave`, `confirmacion: "EMPEZAR DE CERO"`, `stock: CERO\|MANTENER`, `borrarClientes`, `sinCopia?`) | Admin |
 | Clientes | `GET/POST /clientes`, `PATCH /clientes/:id`, `GET /clientes/:id/estado-cuenta`, `POST /clientes/:id/abonos` | Todos |
 | Alertas | `GET /alertas?dias=7\|15\|30`, `GET /alertas/stock-bajo`, `GET /alertas/por-vencer`, `GET /resumen-dia` | Todos |
 | Reportes | `GET /reportes/{top-productos,abc,ventas-por-hora,utilidad,mermas,deudas}?desde=&hasta=&formato=json\|xlsx\|pdf` | Admin |
@@ -96,6 +98,34 @@ Códigos usados: `400` datos inválidos, `401` sin sesión, `403` sin permiso, `
 | `kardex` | Cada movimiento de inventario con el stock resultante. |
 | `auditoria` | Quién hizo qué y cuándo: precios, anulaciones, bajas, cajas, abonos, compras, usuarios. |
 | `sesiones` | Una fila por dispositivo con sesión abierta. El refresh token rota en cada uso; reusar uno viejo cierra esa sesión. Cambiar la contraseña o desactivar al usuario cierra todas. |
+
+## Modo práctica
+
+Todo pedido con la cabecera **`X-Modo: practica`** se atiende sobre el esquema **`practica`** de la misma base de datos,
+nunca sobre `public` (la bodega real):
+
+- [`common/modo.ts`](../apps/api/src/common/modo.ts): un middleware guarda el modo del pedido en un `AsyncLocalStorage`.
+  Login, sesiones, `/sistema` y `/practica` siempre usan los datos reales; en práctica no se pueden crear ni cambiar usuarios.
+- [`prisma/prisma.service.ts`](../apps/api/src/prisma/prisma.service.ts): `PrismaService` es un `Proxy`. En modo práctica
+  redirige cada consulta, transacción y SQL directo a un segundo cliente Prisma con `schema: 'practica'` y
+  `search_path=practica,public`. Los servicios no cambian: siguen usando `this.prisma`. `prisma.real` fuerza los datos reales.
+- [`modules/practica`](../apps/api/src/modules/practica/practica.sql.ts): el esquema se crea copiando de `public` las
+  tablas, los enums, los índices, los `CHECK` y las secuencias (sin claves foráneas ni disparadores), y luego usuarios,
+  catálogo y stock (más 50 unidades de práctica a lo que no tiene). Se marca con una huella de la estructura: si una
+  actualización cambia las tablas, la práctica se vuelve a crear sola. Un candado `pg_advisory_xact_lock` evita que dos
+  equipos la rehagan a la vez.
+- Los respaldos excluyen el esquema de práctica (`pg_dump --exclude-schema=practica`). Tickets, PDF y Excel de práctica
+  llevan la marca *PRÁCTICA*.
+
+## Empezar de cero
+
+[`modules/sistema/empezar-de-cero.ts`](../apps/api/src/modules/sistema/empezar-de-cero.ts): verifica la contraseña del
+administrador y la frase, saca una copia con `scripts/respaldo.js` (si falla, no borra nada salvo que se confirme
+`sinCopia`), y en una transacción vacía con `TRUNCATE ... RESTART IDENTITY` ventas, pagos, cajas, fiados, kardex,
+mermas y auditoría. Es la única forma de vaciar las tablas protegidas: sus disparadores impiden `UPDATE` y `DELETE`
+fila por fila, pero no `TRUNCATE`, que solo puede hacer el dueño de la base de datos. Con `stock: MANTENER` los lotes se
+quedan como stock inicial con su movimiento de kardex; los correlativos vuelven a 0 y queda una única línea de
+auditoría `DATOS_REINICIADOS`.
 
 ## Cómo se evita vender lo que no hay
 
