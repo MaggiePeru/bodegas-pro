@@ -6,3 +6,4 @@ apps/api/src/generated
 registros/
 respaldos/
 datos-instalacion.txt
+*.tsbuildinfo

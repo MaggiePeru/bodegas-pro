@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  api:
+    name: API (pruebas y compilación)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: bodegas_pro_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # Las pruebas vacían las tablas: solo corren contra una base cuyo nombre contiene "test"
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/bodegas_pro_test
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/bodegas_pro_test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/api/package-lock.json
+
+      - name: Instalar dependencias de la API
+        run: npm ci --prefix apps/api
+
+      - name: Crear tablas y reglas de la base de pruebas
+        run: npm run test:preparar-bd --prefix apps/api
+
+      - name: Ejecutar las pruebas
+        run: npm test --prefix apps/api
+
+      - name: Compilar la API
+        run: npm run build --prefix apps/api
+
+  web:
+    name: Interfaz (compilación)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Instalar dependencias de la interfaz
+        run: npm ci --prefix apps/web
+
+      - name: Compilar la interfaz
+        run: npm run build --prefix apps/web

@@ -1,5 +1,14 @@
 # Bodegas Pro
 
+[![CI](https://github.com/MaggiePeru/bodegas-pro/actions/workflows/ci.yml/badge.svg)](https://github.com/MaggiePeru/bodegas-pro/actions/workflows/ci.yml)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![NestJS](https://img.shields.io/badge/NestJS-E0234E?logo=nestjs&logoColor=white)
+![React](https://img.shields.io/badge/React-20232A?logo=react&logoColor=61DAFB)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
+![Prisma](https://img.shields.io/badge/Prisma-2D3748?logo=prisma&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)
+![Licencia MIT](https://img.shields.io/badge/licencia-MIT-green)
+
 **Sistema de ventas para bodegas de barrio en Perú**, pensado para que cualquier persona lo use desde el primer día:
 botones grandes, colores que significan siempre lo mismo y cero menús escondidos.
 
@@ -11,6 +20,26 @@ y en tablets o celulares conectados al mismo Wi-Fi, **sin necesidad de internet*
   <img src="docs/capturas/01-ingreso-kiosko.png" alt="Pantalla de ingreso con forma de kiosko" width="49%">
   <img src="docs/capturas/03-vender.png" alt="Pantalla de venta con productos y carrito" width="49%">
 </p>
+
+> **Resumen para reclutadores / English summary:** full-stack point-of-sale system for small Peruvian grocery stores
+> (TypeScript, NestJS, React, PostgreSQL + Prisma, Docker). It includes JWT authentication with refresh-token rotation,
+> role-based access, transactional sales with row-level locking, an immutable audit trail enforced by the database,
+> automated tests (including a concurrency test) run in CI, and a one-click Windows installer.
+
+### Qué demuestra este proyecto
+
+- **Arquitectura full stack:** API REST en NestJS, interfaz React con Vite y Tailwind, y PostgreSQL con Prisma, organizados en módulos (`auth`, `ventas`, `inventario`, `caja`, `reportes`...).
+- **Integridad de los datos:** cada venta es una sola transacción, con bloqueo de filas (`SELECT … FOR UPDATE`) para no vender stock que no existe.
+- **Reglas en la base de datos:** restricciones `CHECK` e historial que ni el propio programa puede editar o borrar.
+- **Seguridad:** autenticación JWT con rotación de tokens, dos roles, y un vendedor que nunca recibe costos ni ganancias desde el servidor.
+- **Dinero sin errores:** montos con decimales exactos, nunca números de coma flotante.
+- **Pruebas automáticas** de flujo, pagos, modo práctica y concurrencia, que corren en GitHub Actions en cada cambio.
+- **Producto real:** instalador de Windows, copias de seguridad automáticas, modo práctica y documentación con capturas.
+
+> **Sobre las contraseñas que aparecen en este README:** `admin` / `Admin#2026` y `vendedor` / `Vende#2026` son usuarios de
+> **demostración** para probarlo en tu computadora. Las claves de `docker-compose.yml` y `.env.example` también son de
+> prueba, para uso local. `npm install` genera claves secretas aleatorias en tu `.env`, y el instalador de la bodega pide
+> contraseñas propias para el dueño y el vendedor y genera sus claves secretas al azar.
 
 ---
 
